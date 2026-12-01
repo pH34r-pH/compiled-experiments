@@ -68,6 +68,10 @@ stages the embedded metadata, checksum, and Compiler receipt on the branch
 listed in the workflow summary. Review that branch before merging. The
 separate release process controls publication.
 
+## Living specification
+
+The generic archive verification (`scripts/verify_archive.py`) is described in [`spec/features/archive-verification/index.md`](spec/features/archive-verification/index.md), written in present tense, with `build/archive-verification/plan.md` and `tests.md` beside it and `onboarding.json` recording the mapping. It is the only area mapped so far; the radix scope verification, release candidate check, materialization and everything else keep their existing documentation, scripts and tests as authority. Change mapped behavior spec-first: edit the specification, then the plan and test contract, then a failing test, then the code. The `archive verification` workflow checks the specification layout and onboarding record.
+
 ## Release policy
 
 Each GitHub Release represents one reviewed archival publication event.

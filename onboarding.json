@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "kind": "brownfield-onboarding-record",
+  "repository": "pH34r-pH/compiled-experiments",
+  "baseline_revision": "499480a40856ded2b102ae00e71c93272b91808a",
+  "areas": [
+    {
+      "feature_id": "archive-verification",
+      "paths": [
+        "scripts/verify_archive.py"
+      ]
+    }
+  ],
+  "requirements": {
+    "archive-verification#AV-FR-001": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-002": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-003": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-004": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-005": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-006": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-007": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-008": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-009": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-010": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-011": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-FR-012": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "README.md"
+        },
+        {
+          "kind": "code",
+          "reference": "scripts/verify_archive.py"
+        }
+      ]
+    },
+    "archive-verification#AV-SC-001": {
+      "sources": [
+        {
+          "kind": "documentation",
+          "reference": "build/archive-verification/tests.md"
+        }
+      ]
+    }
+  },
+  "known_defects": [],
+  "oracle": [
+    {
+      "case": "AV-001",
+      "requirements": [
+        "archive-verification#AV-FR-001",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-002",
+      "requirements": [
+        "archive-verification#AV-FR-002",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-003",
+      "requirements": [
+        "archive-verification#AV-FR-003",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-004",
+      "requirements": [
+        "archive-verification#AV-FR-004",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-005",
+      "requirements": [
+        "archive-verification#AV-FR-005",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-006",
+      "requirements": [
+        "archive-verification#AV-FR-006",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-007",
+      "requirements": [
+        "archive-verification#AV-FR-007",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-008",
+      "requirements": [
+        "archive-verification#AV-FR-008",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-009",
+      "requirements": [
+        "archive-verification#AV-FR-009",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-010",
+      "requirements": [
+        "archive-verification#AV-FR-010",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-011",
+      "requirements": [
+        "archive-verification#AV-FR-011",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    },
+    {
+      "case": "AV-012",
+      "requirements": [
+        "archive-verification#AV-FR-012",
+        "archive-verification#AV-SC-001"
+      ],
+      "expected_source": "accepted-spec"
+    }
+  ],
+  "acceptance": {
+    "state": "candidate"
+  },
+  "initial_gaps": [],
+  "spec_kit_layout": null
+}

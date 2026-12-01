@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "kind": "requirement-evidence",
+  "revision": "499480a40856ded2b102ae00e71c93272b91808a",
+  "features": [
+    "archive-verification"
+  ],
+  "cases": {
+    "AV-001": {
+      "requirements": [
+        "archive-verification#AV-FR-001",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-002": {
+      "requirements": [
+        "archive-verification#AV-FR-002",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-003": {
+      "requirements": [
+        "archive-verification#AV-FR-003",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-004": {
+      "requirements": [
+        "archive-verification#AV-FR-004",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-005": {
+      "requirements": [
+        "archive-verification#AV-FR-005",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-006": {
+      "requirements": [
+        "archive-verification#AV-FR-006",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-007": {
+      "requirements": [
+        "archive-verification#AV-FR-007",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-008": {
+      "requirements": [
+        "archive-verification#AV-FR-008",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-009": {
+      "requirements": [
+        "archive-verification#AV-FR-009",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-010": {
+      "requirements": [
+        "archive-verification#AV-FR-010",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-011": {
+      "requirements": [
+        "archive-verification#AV-FR-011",
+        "archive-verification#AV-SC-001"
+      ]
+    },
+    "AV-012": {
+      "requirements": [
+        "archive-verification#AV-FR-012",
+        "archive-verification#AV-SC-001"
+      ]
+    }
+  },
+  "tasks": {},
+  "results": null
+}
