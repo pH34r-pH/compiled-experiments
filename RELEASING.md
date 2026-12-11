@@ -29,6 +29,13 @@ Creating the reviewed GitHub Release is the handoff to the owner-controlled Zeno
 
 ### Check and publish a release candidate
 
+Follow the [Archive linkage contract](docs/archive-linkage.md) to make the
+reviewed Compiler checkout available to local verification. Confirm that the
+release request and the retained copy agree and review the replay target,
+comparison, producer and environment. Archive checks bind reported evidence.
+Human review still decides whether the work was independent and whether its
+scope supports the intended claims.
+
 Use the exact package SHA-256 and review the workflow and commit that built or
 finalized it with Experiment Compiler. Use the following command in a clean
 checkout of the reviewed archive commit.

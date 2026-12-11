@@ -54,19 +54,25 @@ The canonical scientific artifact is the compiled ZIP named in each experiment R
 
 ## Materialize a reviewed archive
 
-Stage the single reviewed ZIP, the experiment overview, the source snapshot
-and requirements, and the existing `receipts/offline-replay-receipt.json`
-on `main`. Add a reviewed JSON file under `release-requests/` with
-`schemaVersion: 1`, the exact `experimentId`,
-`requestedAction: "publish-reviewed-compiled-experiment-release"`, and the
-lowercase `canonicalPackageSha256` and `offlineReplayReceiptSha256` digests.
+Stage the single reviewed ZIP, experiment overview, reviewed source snapshot,
+`source/experiment.json`, `source/requirements.txt` and a retained
+`receipts/offline-replay-receipt.json` on `main`. A new
+[version 2 release request](docs/archive-linkage.md) binds the package,
+recipe, study and replay. Lifecycle requests also identify the exact plan and
+selected attempt. Each finalization has a separate archive directory.
 
 The repository owner runs **Materialize reviewed archive** on `main` with
 the experiment ID and request filename. The workflow verifies the exact ZIP
 with its pinned Compiler and checks the existing matched replay receipt. It
-stages the embedded metadata, checksum, and Compiler receipt on the branch
+stages the embedded metadata, checksum, Compiler receipt and reviewed request on the branch
 listed in the workflow summary. Review that branch before merging. The
 separate release process controls publication.
+
+For a local read-only lookup, run `python scripts/verify_archive.py --inspect-sha256 HEX`
+with the complete package, selected attempt or plan digest. The report lists
+every matching archived finalization and its replay target. See the
+[verification setup](docs/archive-linkage.md#offline-verification) for the
+pinned Compiler and the historical #152 exception.
 
 ## Release policy
 

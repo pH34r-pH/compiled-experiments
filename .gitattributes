@@ -1,0 +1,3 @@
+# These files carry exact bytes, even on checkouts with automatic CRLF conversion.
+/experiments/** -text
+/release-requests/** -text
