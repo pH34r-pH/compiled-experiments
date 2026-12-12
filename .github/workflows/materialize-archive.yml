@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: pH34r-pH/experiment-compiler
-          ref: a3798ea770f02e0a2b0acc4387090839e1753bea
+          ref: e624b57865e21c524bc1ac2d515d5d539a625041
           path: .compiler
           persist-credentials: false
 
@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C .compiler rev-parse HEAD)" = 'a3798ea770f02e0a2b0acc4387090839e1753bea'
+          test "$(git -C .compiler rev-parse HEAD)" = 'e624b57865e21c524bc1ac2d515d5d539a625041'
           python scripts/materialize_archive.py "$EXPERIMENT_ID" "$RELEASE_REQUEST"
           python scripts/verify_archive.py
 

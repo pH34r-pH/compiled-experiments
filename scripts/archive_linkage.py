@@ -11,7 +11,7 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
-COMPILER = "a3798ea770f02e0a2b0acc4387090839e1753bea"
+COMPILER = "e624b57865e21c524bc1ac2d515d5d539a625041"
 NAME = r"[a-z0-9][a-z0-9._-]*"
 DIGEST = re.compile(r"[0-9a-f]{64}")
 METADATA = ("experiment-package-manifest.json", "ro-crate-metadata.json", "dependency-closure.json")

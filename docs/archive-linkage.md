@@ -74,13 +74,13 @@ study-specific checks retain their prior meaning.
 ## Offline verification
 
 Use Python 3.12 and a trusted, clean checkout of
-[Experiment Compiler at the reviewed revision](https://github.com/pH34r-pH/experiment-compiler/tree/a3798ea770f02e0a2b0acc4387090839e1753bea).
+[Experiment Compiler at the reviewed revision](https://github.com/pH34r-pH/experiment-compiler/tree/e624b57865e21c524bc1ac2d515d5d539a625041).
 The checkout is required for new packages. The original #152 verifier
 remains usable with the standard library alone.
 
 ```sh
 export EXPERIMENT_COMPILER_ROOT=/absolute/path/to/experiment-compiler
-test "$(git -C "$EXPERIMENT_COMPILER_ROOT" rev-parse HEAD)" = a3798ea770f02e0a2b0acc4387090839e1753bea
+test "$(git -C "$EXPERIMENT_COMPILER_ROOT" rev-parse HEAD)" = e624b57865e21c524bc1ac2d515d5d539a625041
 export PYTHONPATH="$EXPERIMENT_COMPILER_ROOT"
 python scripts/verify_archive.py
 python scripts/verify_archive.py --inspect-sha256 25612d81a480dd5f8148a0dc247db58cb2fd719fe619e75ef0cd4945b3c1364b

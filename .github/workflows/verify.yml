@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: pH34r-pH/experiment-compiler
-          ref: a3798ea770f02e0a2b0acc4387090839e1753bea
+          ref: e624b57865e21c524bc1ac2d515d5d539a625041
           path: .compiler
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -42,7 +42,7 @@ jobs:
           HISTORICAL_COMPILER_ROOT: ${{ github.workspace }}/.historical-compiler
         run: |
           set -euo pipefail
-          test "$(git -C .compiler rev-parse HEAD)" = 'a3798ea770f02e0a2b0acc4387090839e1753bea'
+          test "$(git -C .compiler rev-parse HEAD)" = 'e624b57865e21c524bc1ac2d515d5d539a625041'
           test "$(git -C .historical-compiler rev-parse HEAD)" = '499dd4793e866b6677c4a228c8d6ebc0c9bbdd28'
           python scripts/verify_archive.py
           python -m unittest discover -s scripts -p 'test_*.py'
