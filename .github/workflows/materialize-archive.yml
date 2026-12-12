@@ -27,15 +27,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: pH34r-pH/experiment-compiler
-          ref: 499dd4793e866b6677c4a228c8d6ebc0c9bbdd28 # v0.1.0a1
+          ref: e624b57865e21c524bc1ac2d515d5d539a625041
           path: .compiler
           persist-credentials: false
 
@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C .compiler rev-parse HEAD)" = '499dd4793e866b6677c4a228c8d6ebc0c9bbdd28'
+          test "$(git -C .compiler rev-parse HEAD)" = 'e624b57865e21c524bc1ac2d515d5d539a625041'
           python scripts/materialize_archive.py "$EXPERIMENT_ID" "$RELEASE_REQUEST"
           python scripts/verify_archive.py
 
@@ -67,7 +67,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- "$root/artifacts/SHA256SUMS" "$root/dependency-closure.json" \
             "$root/experiment-package-manifest.json" "$root/ro-crate-metadata.json" \
-            "$root/receipts/experiment-compiler-verify-receipt.json"
+            "$root/receipts/experiment-compiler-verify-receipt.json" \
+            "$root/receipts/archive-linkage.json" "$root/receipts/reviewed-release-request.json"
           git diff --cached --check
           git commit -m "Materialize reviewed archive $EXPERIMENT_ID"
           branch="archive/materialize-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

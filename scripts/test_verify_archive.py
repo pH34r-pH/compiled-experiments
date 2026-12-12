@@ -33,6 +33,19 @@ class RadixScopeTests(unittest.TestCase):
     def test_released_scope_verifies(self):
         self.assertEqual(verify_experiment(self.root), [])
 
+    def test_every_archived_metadata_sidecar_must_match_the_original_package_bytes(self):
+        for name in ("experiment-package-manifest.json", "dependency-closure.json", "ro-crate-metadata.json"):
+            with self.subTest(name=name):
+                path = self.root / name
+                original = path.read_bytes()
+                path.write_bytes(original + b" ")
+                self.assertIn("Metadata differs from canonical ZIP", "\n".join(verify_experiment(self.root)))
+                path.write_bytes(original)
+
+    def test_a_second_zip_cannot_share_a_released_directory(self):
+        (self.root / "artifacts/other.ZIP").write_bytes(b"unreviewed")
+        self.assertIn("one canonical ZIP", "\n".join(verify_experiment(self.root)))
+
     def test_scope_requires_canonical_artifact(self):
         self.scope["canonicalPackageSha256"] = "a" * 64
         self.assert_scope_rejected("does not identify this archive")

@@ -12,9 +12,21 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: pH34r-pH/experiment-compiler
+          ref: e624b57865e21c524bc1ac2d515d5d539a625041
+          path: .compiler
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: pH34r-pH/experiment-compiler
+          ref: 499dd4793e866b6677c4a228c8d6ebc0c9bbdd28 # historical v0.1.0a1 integrity reader
+          path: .historical-compiler
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
@@ -24,6 +36,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python scripts/check_archive_immutability.py "$BASE_SHA" "$GITHUB_SHA"
       - name: Verify public experiment archive
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.compiler
+          EXPERIMENT_COMPILER_ROOT: ${{ github.workspace }}/.compiler
+          HISTORICAL_COMPILER_ROOT: ${{ github.workspace }}/.historical-compiler
         run: |
+          set -euo pipefail
+          test "$(git -C .compiler rev-parse HEAD)" = 'e624b57865e21c524bc1ac2d515d5d539a625041'
+          test "$(git -C .historical-compiler rev-parse HEAD)" = '499dd4793e866b6677c4a228c8d6ebc0c9bbdd28'
           python scripts/verify_archive.py
           python -m unittest discover -s scripts -p 'test_*.py'
