@@ -4,7 +4,9 @@
 
 Public, versioned reproducibility artifacts produced by [Experiment Compiler](https://github.com/pH34r-pH/experiment-compiler).
 
-This repository is the archival publication surface for reviewed Compiled Experiments. Source research may live elsewhere; releases here contain the portable, content-addressed material needed to inspect and replay the published result.
+This repository preserves reviewed packages, their checksums and the evidence for each study's replay. The experiment README describes which stages can be reproduced from the retained files.
+
+**[Verify a package offline and follow the archive architecture](docs/architecture-guide.md)** — look up the frozen #152 ZIP, read its replay decision and see how new submissions reach publication review.
 
 ## Ecosystem role
 
