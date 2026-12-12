@@ -1,5 +1,7 @@
 # Archive linkage
 
+To check an existing ZIP first, follow the [offline verification and architecture guide](architecture-guide.md). It walks through the historical #152 evidence and explains where the version 2 checks apply.
+
 ## What the archive checks
 
 The Archive consumes an exact reviewed ZIP. It checks its bytes, its
