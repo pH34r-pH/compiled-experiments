@@ -11,7 +11,7 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
-COMPILER = "2fc88d440949a7a21c26b4426b3a16bf67e47b8d"
+COMPILER = "a3798ea770f02e0a2b0acc4387090839e1753bea"
 NAME = r"[a-z0-9][a-z0-9._-]*"
 DIGEST = re.compile(r"[0-9a-f]{64}")
 METADATA = ("experiment-package-manifest.json", "ro-crate-metadata.json", "dependency-closure.json")
@@ -153,9 +153,20 @@ def _expected_outputs(request: dict, report: dict, manifest: dict) -> dict[str, 
     if (report["profile"] != "compiled-experiment-lifecycle-v1" or report["role"] != "finalization"
             or request["experimentId"] == request["studyId"]
             or any(edges[key]["status"] != "verified" for key in ("localPublication", "attempt", "plan"))
-            or edges["coverage"]["status"] not in {"verified", "missing"}
-            or edges["revision"]["status"] not in {"superseded", "missing"}):
+            or edges["coverage"]["status"] not in {"verified", "missing"}):
         raise ValueError("Lifecycle archive must retain the selected attempt, plan, decision and review")
+    revision = edges.get("revision")
+    # The previous reader also returned 'missing' with an unresolved reference.
+    # Only a genuinely absent edge is optional.
+    if revision != {"status": "missing"}:
+        if not isinstance(revision, dict) or revision.get("status") != "superseded":
+            raise ValueError("Unresolved lifecycle revision")
+        digest, path = revision.get("packageSha256"), revision.get("reference")
+        if (not _digest(digest)
+                or path not in (f"evidence/revisions/{digest}/parent-plan-package.zip",
+                                f"evidence/revisions/{digest}/parent-attempt-package.zip")
+                or not any(row["path"] == path and row["sha256"] == digest for row in manifest["members"])):
+            raise ValueError("Lifecycle revision differs from the retained parent package")
     attempt = edges["attempt"]
     if request["lineage"] != {"attemptId": attempt["id"], "attemptPackageSha256": attempt["packageSha256"],
                               "planPackageSha256": edges["plan"]["packageSha256"]}:

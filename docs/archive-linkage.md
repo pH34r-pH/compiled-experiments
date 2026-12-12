@@ -46,9 +46,12 @@ The reviewed JSON file under `release-requests/` must supply these fields.
 The request cannot turn an arbitrary parent into the selected one. The
 Compiler checks the finalization's decision and review, selected action,
 retained parent, runner receipt, outputs, embedded plan and local file
-references. Conflicting coverage or revision evidence fails. Missing
-campaign coverage remains unassessed. A partial census has an unknown
-denominator.
+references. A declared revision must resolve to a same-study predecessor
+in the selected plan and survive the attempt and finalization. Archive
+matches its path and digest to the manifest. Only a plain missing status
+without a reference means no revision was claimed. Conflicting coverage or
+revision evidence fails. Missing campaign coverage remains unassessed.
+A partial census has an unknown denominator.
 
 ## Offline replay receipt
 
@@ -71,13 +74,13 @@ study-specific checks retain their prior meaning.
 ## Offline verification
 
 Use Python 3.12 and a trusted, clean checkout of
-[Experiment Compiler at the reviewed revision](https://github.com/pH34r-pH/experiment-compiler/tree/2fc88d440949a7a21c26b4426b3a16bf67e47b8d).
+[Experiment Compiler at the reviewed revision](https://github.com/pH34r-pH/experiment-compiler/tree/a3798ea770f02e0a2b0acc4387090839e1753bea).
 The checkout is required for new packages. The original #152 verifier
 remains usable with the standard library alone.
 
 ```sh
 export EXPERIMENT_COMPILER_ROOT=/absolute/path/to/experiment-compiler
-test "$(git -C "$EXPERIMENT_COMPILER_ROOT" rev-parse HEAD)" = 2fc88d440949a7a21c26b4426b3a16bf67e47b8d
+test "$(git -C "$EXPERIMENT_COMPILER_ROOT" rev-parse HEAD)" = a3798ea770f02e0a2b0acc4387090839e1753bea
 export PYTHONPATH="$EXPERIMENT_COMPILER_ROOT"
 python scripts/verify_archive.py
 python scripts/verify_archive.py --inspect-sha256 25612d81a480dd5f8148a0dc247db58cb2fd719fe619e75ef0cd4945b3c1364b

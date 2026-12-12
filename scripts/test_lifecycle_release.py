@@ -15,7 +15,7 @@ from zipfile import ZipFile
 import verify_archive
 from archive_linkage import (
     GENERATED, LINKAGE, METADATA, RADIX, RECIPE, REPLAY, REQUEST, REQUIREMENTS,
-    VERIFICATION, load_json, sha256,
+    VERIFICATION, _expected_outputs, inspect_package, load_json, sha256,
 )
 from materialize_archive import materialize
 from test_materialize_archive import replay_record, request_record
@@ -131,6 +131,64 @@ class LifecycleReleaseTests(unittest.TestCase):
         }).encode())
         experiment, request = self.stage(parent, recipe)
         with self.assertRaisesRegex(ValueError, "must retain the selected attempt"):
+            self.materialize(experiment, request)
+        self.assertFalse(any((experiment / name).exists() for name in GENERATED))
+
+    def test_unresolved_or_mismatched_revision_reports_cannot_authorize_outputs(self):
+        experiment, request = self.stage_muon()
+        report = inspect_package(experiment, experiment / "artifacts/package.zip", PACKAGE)
+        with ZipFile(self.fixture / "final.zip") as archive:
+            manifest = json.loads(archive.read(METADATA[0]))
+        reviewed = load_json(request)
+        self.assertEqual(_expected_outputs(reviewed, report, manifest), {OUTPUT: OUTPUT_SHA})
+        path = f"evidence/revisions/{PLAN}/parent-plan-package.zip"
+        for edge in ({"status": "missing", "reference": path}, {"status": "conflicting"},
+                     {"status": "superseded", "reference": path, "packageSha256": PLAN},
+                     {"status": "superseded", "reference": path, "packageSha256": ATTEMPT}):
+            with self.subTest(edge=edge), self.assertRaisesRegex(ValueError, "revision"):
+                report["relationships"]["revision"] = edge
+                _expected_outputs(reviewed, report, manifest)
+        for kind in ("plan", "attempt"):
+            reference = f"evidence/revisions/{PLAN}/parent-{kind}-package.zip"
+            report["relationships"]["revision"] = {
+                "status": "superseded", "reference": reference, "packageSha256": PLAN,
+            }
+            inventory = {**manifest, "members": [*manifest["members"], {"path": reference, "sha256": PLAN}]}
+            self.assertEqual(_expected_outputs(reviewed, report, inventory), {OUTPUT: OUTPUT_SHA})
+
+    def test_rehashed_muon_with_an_unrelated_plan_fails_before_sidecars(self):
+        source = self.root / "modified"
+        source.mkdir()
+        recipe = load_json(self.fixture / "experiment.json")
+        recipe.pop("expectedPackage")
+        for row in recipe["members"]:
+            target = source / row["source"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.fixture / row["source"], target)
+        plan = next((self.examples / "linear-regression-podman-lifecycle-v1").rglob("parent-plan-package.zip"))
+        path = f"evidence/revisions/{sha256(plan)}/parent-plan-package.zip"
+        (source / path).parent.mkdir(parents=True)
+        shutil.copyfile(plan, source / path)
+        metadata = source / METADATA[1]
+        crate = load_json(metadata)
+        root = next(node for node in crate["@graph"] if node["@id"] == "./")
+        root["https://www.w3.org/ns/prov#wasRevisionOf"] = {"@id": path}
+        root["hasPart"].append({"@id": path})
+        crate["@graph"].append({"@id": path, "@type": "File", "sha256": sha256(plan),
+                                "contentSize": plan.stat().st_size})
+        metadata.write_bytes(json.dumps(crate).encode())
+        next(row for row in recipe["members"] if row["path"] == METADATA[1]).update(
+            sha256=sha256(metadata), size=metadata.stat().st_size)
+        recipe["members"].append({"path": path, "source": path, "size": plan.stat().st_size, "sha256": sha256(plan)})
+        recipe_path = source / "experiment.json"
+        recipe_path.write_bytes(json.dumps(recipe).encode())
+        package = self.root / "modified.zip"
+        subprocess.run([sys.executable, "-P", "-m", "experiment_compiler", "compile", str(recipe_path),
+                        "--output", str(package)], check=True, stdout=subprocess.DEVNULL, timeout=180)
+        recipe["expectedPackage"] = {"sha256": sha256(package), "size": package.stat().st_size}
+        recipe_path.write_bytes(json.dumps(recipe).encode())
+        experiment, request = self.stage(package, recipe_path)
+        with self.assertRaisesRegex(ValueError, "revision"):
             self.materialize(experiment, request)
         self.assertFalse(any((experiment / name).exists() for name in GENERATED))
 
