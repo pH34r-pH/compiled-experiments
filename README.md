@@ -57,10 +57,10 @@ The canonical scientific artifact is the compiled ZIP named in each experiment R
 ## Materialize a reviewed archive
 
 Stage the single reviewed ZIP, experiment overview, reviewed source snapshot,
-`source/experiment.json`, `source/requirements.txt` and a retained
-`receipts/offline-replay-receipt.json` on `main`. A new
-[version 2 release request](docs/archive-linkage.md) binds the package,
-recipe, study and replay. Lifecycle requests also identify the exact plan and
+`source/experiment.json`, `source/requirements.txt`, `receipts/clean-rebuild.json`
+and `receipts/offline-replay-receipt.json` on `main`. A new
+[version 3 release request](docs/archive-linkage.md) binds the package,
+recipe, study, upstream rebuild and replay. Lifecycle requests also identify the exact plan and
 selected attempt. Each finalization has a separate archive directory.
 
 The repository owner runs **Materialize reviewed archive** on `main` with

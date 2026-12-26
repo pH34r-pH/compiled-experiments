@@ -13,6 +13,27 @@ from materialize_archive import CHECKSUM, GENERATED, METADATA, REPLAY, VERIFICAT
 from archive_linkage import COMPILER, RECIPE, REQUEST, REQUIREMENTS
 from verify_archive import sha256, verify_experiment
 
+REBUILD_FILE = "receipts/clean-rebuild.json"
+BUILDER = "pH34r-pH/experiment-compiler/.github/workflows/lifecycle.yml"
+BUILD_COMMIT = "b" * 40
+
+
+def stage_synthetic_rebuild(experiment, package):
+    """Source-reported fixture only. No attribution to a real signer or build."""
+    recipe = sha256(experiment / RECIPE)
+    record = {
+        "schemaVersion": 1, "scope": "exact-source-clean-rebuild", "status": "verified",
+        "builderSourceCommit": BUILD_COMMIT, "recipe": f"examples/{experiment.name}/experiment.json",
+        "recipeSha256": recipe, "compilerModuleSha256": "1" * 64,
+        "sourceReconstruction": {"gitExecutableSha256": "2" * 64, "archiveSha256": "3" * 64,
+                                 "method": "synthetic fixture"},
+        "packageSha256": sha256(package), "packageSizeBytes": package.stat().st_size,
+        "environment": {"recipeSha256": recipe, "compilerVersion": "synthetic", "python": "fixture",
+                        "zlib": "fixture", "profile": "fixture"},
+        "scientificReproduction": "not-run", "publicationAuthorized": False,
+    }
+    (experiment / REBUILD_FILE).write_bytes(json.dumps(record).encode())
+
 
 def replay_record(experiment, study, target, digest, path, output):
     """Synthetic relationship fixture only. No experiment is replayed."""
@@ -28,7 +49,10 @@ def replay_record(experiment, study, target, digest, path, output):
 
 def request_record(experiment, study, package, lineage):
     return {
-        "schemaVersion": 2, "experimentId": experiment.name, "studyId": study, "lineage": lineage,
+        "schemaVersion": 3, "experimentId": experiment.name, "studyId": study, "lineage": lineage,
+        "cleanRebuild": {"receiptSha256": sha256(experiment / REBUILD_FILE),
+                         "recipe": f"examples/{experiment.name}/experiment.json",
+                         "builderWorkflow": BUILDER, "builderSourceCommit": BUILD_COMMIT},
         "requestedAction": "publish-reviewed-compiled-experiment-release",
         "canonicalPackageSha256": sha256(package), "offlineReplayReceiptSha256": sha256(experiment / REPLAY),
         "sourceRecipeSha256": sha256(experiment / RECIPE),
@@ -68,6 +92,7 @@ class MaterializationTests(unittest.TestCase):
         self.replay.write_text(json.dumps(self.original))
         self.request = self.root / "release-requests/sample-v2.json"
         self.request.parent.mkdir()
+        stage_synthetic_rebuild(self.experiment, self.package)
         self.write_request()
 
     def write_request(self, **changes):
@@ -108,14 +133,27 @@ class MaterializationTests(unittest.TestCase):
     def stage(self):
         materialize(self.root, self.experiment.name, self.request.name)
 
+    def test_no_rebuild_evidence_cannot_be_promoted_by_a_legacy_request(self):
+        request = json.loads(self.request.read_bytes())
+        request.pop("cleanRebuild", None)
+        request["schemaVersion"] = 2
+        self.request.write_text(json.dumps(request))
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt) as compiler:
+            with self.assertRaises(ValueError):
+                self.stage()
+            compiler.assert_not_called()
+        self.assertFalse(any((self.experiment / member).exists() for member in GENERATED))
+
     def test_stages_metadata_for_verified_package_and_preserves_replay(self):
         replay = self.replay.read_bytes()
+        rebuild = (self.experiment / REBUILD_FILE).read_bytes()
         with patch.dict(os.environ, {"GH_TOKEN": "synthetic", "GITHUB_TOKEN": "synthetic"}), \
                 patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
             self.stage()
             self.assertEqual(verify_experiment(self.experiment), [])
         self.assertEqual((self.experiment / CHECKSUM).read_text(), f"{sha256(self.package)}  frozen.zip\n")
         self.assertEqual(self.replay.read_bytes(), replay)
+        self.assertEqual((self.experiment / REBUILD_FILE).read_bytes(), rebuild)
         self.assertTrue((self.experiment / VERIFICATION).is_file())
         self.assertEqual((self.experiment / REQUEST).read_bytes(), self.request.read_bytes())
         with self.assertRaisesRegex(ValueError, "already exists"):
@@ -124,13 +162,81 @@ class MaterializationTests(unittest.TestCase):
     def test_rejects_wrong_request_and_digest_before_compiler(self):
         for changes in ({"experimentId": "other-v2"}, {"canonicalPackageSha256": "a" * 64},
                         {"offlineReplayReceiptSha256": "b" * 64}, {"sourceRecipeSha256": "f" * 64},
-                        {"schemaVersion": True}, {"schemaVersion": 1}):
+                        {"schemaVersion": True}, {"schemaVersion": 1}, {"schemaVersion": 2},
+                        {"cleanRebuild": None}, {"cleanRebuild": {}}):
             with self.subTest(changes=changes), patch("materialize_archive.subprocess.run") as compiler:
                 self.write_request(**changes)
                 with self.assertRaises(ValueError):
                     self.stage()
                 compiler.assert_not_called()
         self.assertFalse(any((self.experiment / path).exists() for path in GENERATED))
+
+    def test_rebuilt_package_recipe_scope_and_source_must_match_even_with_new_pins(self):
+        path = self.experiment / REBUILD_FILE
+        receipt = json.loads(path.read_bytes())
+        for change in ({"schemaVersion": True}, {"scope": "other"}, {"status": "failed"},
+                       {"builderSourceCommit": "a" * 40}, {"recipe": "another.json"},
+                       {"recipeSha256": "a" * 64}, {"compilerModuleSha256": "unknown"},
+                       {"packageSha256": "0" * 64}, {"packageSizeBytes": True}, {"packageSizeBytes": 1},
+                       {"scientificReproduction": "verified"}, {"publicationAuthorized": 0},
+                       {"sourceReconstruction": {}}, {"environment": None},
+                       {"environment": {**receipt["environment"], "recipeSha256": "c" * 64}}):
+            with self.subTest(change=change), patch("materialize_archive.subprocess.run") as compiler:
+                path.write_bytes(json.dumps({**receipt, **change}).encode())
+                self.write_request()
+                with self.assertRaisesRegex(ValueError, "rebuild"):
+                    self.stage()
+                compiler.assert_not_called()
+        self.assertFalse(any((self.experiment / name).exists() for name in GENERATED))
+
+    def test_missing_or_changed_rebuild_is_rejected_before_publication(self):
+        path = self.experiment / REBUILD_FILE
+        original = path.read_bytes()
+        path.unlink()
+        with self.assertRaises(ValueError):
+            self.stage()
+        path.write_bytes(original + b" ")
+        with self.assertRaises(ValueError):
+            self.stage()
+        path.write_bytes(original)
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
+            self.stage()
+            path.write_bytes(original + b" ")
+            self.assertTrue(verify_experiment(self.experiment))
+
+    def test_local_recipe_identity_and_builder_cannot_be_replaced_even_in_both_records(self):
+        path = self.experiment / REBUILD_FILE
+        receipt = json.loads(path.read_bytes())
+        original = json.loads(self.request.read_bytes())["cleanRebuild"]
+        for changes in ({"recipe": "../outside.json"}, {"recipe": "/absolute.json"},
+                        {"recipe": "C:\\outside.json"}, {"recipe": "source//recipe.json"},
+                        {"builderWorkflow": "other/source/.github/workflows/lifecycle.yml"},
+                        {"builderSourceCommit": "main"}):
+            with self.subTest(changes=changes), patch("materialize_archive.subprocess.run") as compiler:
+                path.write_bytes(json.dumps({**receipt, **changes}).encode())
+                self.write_request(cleanRebuild={**original, **changes, "receiptSha256": sha256(path)})
+                with self.assertRaisesRegex(ValueError, "rebuild"):
+                    self.stage()
+                compiler.assert_not_called()
+
+    def test_release_preflight_requires_the_reviewed_builder_before_native_verification(self):
+        import check_release_candidate as release
+
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
+            self.stage()
+            self.assertEqual(verify_experiment(self.experiment), [])
+        commit = "f" * 40
+        args = self.experiment.name, sha256(self.package), commit
+        with patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent), \
+                patch.object(release.verify_archive, "main", return_value=0), \
+                patch.object(release.subprocess, "check_output", return_value=commit), \
+                patch.object(release.subprocess, "run") as native:
+            for workflow, builder in ((BUILDER, "a" * 40), (BUILDER.replace("lifecycle", "other"), BUILD_COMMIT)):
+                with self.subTest(workflow=workflow, builder=builder), self.assertRaisesRegex(ValueError, "builder"):
+                    release.check_candidate(*args, workflow, builder)
+            native.assert_not_called()
+            release.check_candidate(*args, BUILDER, BUILD_COMMIT)
+            native.assert_called_once()
 
     def test_compiler_failure_or_nonmatching_replay_yields_no_outputs(self):
         with patch("materialize_archive.subprocess.run", side_effect=subprocess.CalledProcessError(1, "verify")):

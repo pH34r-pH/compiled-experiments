@@ -14,11 +14,11 @@ from zipfile import ZipFile
 
 import verify_archive
 from archive_linkage import (
-    GENERATED, LINKAGE, METADATA, RADIX, RECIPE, REPLAY, REQUEST, REQUIREMENTS,
+    COMPILER, GENERATED, LINKAGE, METADATA, RADIX, RECIPE, REPLAY, REQUEST, REQUIREMENTS,
     VERIFICATION, _expected_outputs, inspect_package, load_json, sha256,
 )
 from materialize_archive import materialize
-from test_materialize_archive import replay_record, request_record
+from test_materialize_archive import REBUILD_FILE, replay_record, request_record, stage_synthetic_rebuild
 from verify_radix_scope import RELEASED_PACKAGE_SHA256 as RADIX_SHA256
 
 SOURCE = os.environ.get("EXPERIMENT_COMPILER_ROOT")
@@ -60,12 +60,32 @@ class LifecycleReleaseTests(unittest.TestCase):
         digest = sha256(package) if target == "released-package" else ATTEMPT
         receipt = replay_record(experiment, study, target, digest, output, expected)
         (experiment / REPLAY).write_bytes(json.dumps(receipt).encode())
+        stage_synthetic_rebuild(experiment, destination)
         request = self.root / "release-requests" / (name + ".json")
         request.write_bytes(json.dumps(request_record(experiment, study, destination, lineage)).encode())
         return experiment, request
 
     def stage_muon(self):
         return self.stage(self.fixture / "final.zip", self.fixture / "experiment.json")
+
+    @unittest.skipUnless(os.name == "posix", "upstream archive reconstruction requires POSIX Git")
+    def test_real_compiler_rebuild_receipt_is_accepted_with_its_exact_source(self):
+        # Only this fixture runs the producer. Materialization consumes the existing ZIP.
+        experiment, request = self.stage_muon()
+        with patch.object(sys, "path", [str(Path(SOURCE).resolve()), *sys.path]):
+            from experiment_compiler.clean_rebuild import clean_rebuild
+
+            record = clean_rebuild(Path(SOURCE), COMPILER, f"examples/{FINAL}/experiment.json",
+                                   self.fixture / "final.zip", PACKAGE)
+        receipt = experiment / REBUILD_FILE
+        receipt.write_bytes(json.dumps(record, sort_keys=True).encode())
+        reviewed = load_json(request)
+        reviewed["cleanRebuild"].update(receiptSha256=sha256(receipt), builderSourceCommit=COMPILER)
+        request.write_bytes(json.dumps(reviewed).encode())
+        self.materialize(experiment, request)
+        self.assertEqual(verify_archive.verify_experiment(experiment), [])
+        self.assertEqual(sha256(experiment / "artifacts/package.zip"), PACKAGE)
+        self.assertIs(load_json(receipt)["publicationAuthorized"], False)
 
     def materialize(self, experiment, request):
         materialize(self.root, experiment.name, request.name)
@@ -85,7 +105,7 @@ class LifecycleReleaseTests(unittest.TestCase):
         self.assertEqual(load_json(experiment / VERIFICATION)["scientificReproduction"], "not-run")
         self.assertEqual(self.query(PLAN)["matches"][0]["matchedRoles"], ["plan"])
         self.assertEqual(self.query("f" * 64)["status"], "missing")
-        for name in (*METADATA, RECIPE, REQUEST, VERIFICATION, LINKAGE, REPLAY, REQUIREMENTS):
+        for name in (*METADATA, RECIPE, REQUEST, VERIFICATION, LINKAGE, REPLAY, REBUILD_FILE, REQUIREMENTS):
             with self.subTest(sidecar=name):
                 path = experiment / name
                 raw = path.read_bytes()

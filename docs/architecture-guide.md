@@ -48,13 +48,13 @@ For actual execution, the [experiment's replay instructions](../experiments/dsl-
 
 ## How a new archive arrives
 
-[Experiment Compiler](https://github.com/pH34r-pH/experiment-compiler) produces a package and verifies its declared contents. The archive takes the exact approved bytes. A new submission follows the [version 2 contract](archive-linkage.md), while #152 retains its original version 1 request.
+[Experiment Compiler](https://github.com/pH34r-pH/experiment-compiler) produces a package and verifies its declared contents. The archive takes the exact approved bytes. A new submission follows the [version 3 contract](archive-linkage.md), while #152 retains its original version 1 request.
 
 ```mermaid
 flowchart TD
-  ArcInput["Approved ZIP, recipe and replay receipt"] --> ArcPreview["Build a temporary preview"]
-  ArcRequest["Reviewed request pins all three files"] --> ArcPreview
-  ArcPreview --> ArcReader["Pinned Compiler verifies and inspects the ZIP"]
+  ArcInput["Approved ZIP, recipe, rebuild and replay receipts"] --> ArcPreview["Build a temporary preview"]
+  ArcRequest["Reviewed request pins all four files"] --> ArcPreview
+  ArcPreview --> ArcReader["Check rebuild evidence and inspect the ZIP with the pinned Compiler"]
   ArcReader --> ArcReplay["Check the replay target and exact output digest"]
   ArcReplay --> ArcStage["Stage metadata and write SHA256SUMS last"]
   ArcStage --> ArcReview["Separate human release review"]

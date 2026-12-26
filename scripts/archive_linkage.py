@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
@@ -14,10 +14,14 @@ from zipfile import ZipFile
 COMPILER = "e624b57865e21c524bc1ac2d515d5d539a625041"
 NAME = r"[a-z0-9][a-z0-9._-]*"
 DIGEST = re.compile(r"[0-9a-f]{64}")
+BUILDER_WORKFLOW = re.compile(
+    r"(pH34r-pH/[A-Za-z0-9][A-Za-z0-9_.-]*)/\.github/workflows/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml"
+)
 METADATA = ("experiment-package-manifest.json", "ro-crate-metadata.json", "dependency-closure.json")
 CHECKSUM = "artifacts/SHA256SUMS"
 VERIFICATION = "receipts/experiment-compiler-verify-receipt.json"
 REPLAY = "receipts/offline-replay-receipt.json"
+REBUILD = "receipts/clean-rebuild.json"
 RECIPE = "source/experiment.json"
 REQUIREMENTS = "source/requirements.txt"
 REQUEST = "receipts/reviewed-release-request.json"
@@ -85,16 +89,55 @@ def compiler_environment() -> dict[str, str]:
             "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
 
 
+def _check_rebuild(request: dict, root: Path, package: Path) -> None:
+    """Bind the reviewed upstream rebuild without running it or inferring a signature."""
+    review = request.get("cleanRebuild")
+    if not isinstance(review, dict) or set(review) != {
+        "receiptSha256", "recipe", "builderWorkflow", "builderSourceCommit"
+    }:
+        raise ValueError("Expected a reviewed clean rebuild identity")
+    recipe = review["recipe"]
+    if (not _text(recipe) or not recipe.isprintable() or "\\" in recipe or ":" in recipe
+            or PurePosixPath(recipe).is_absolute() or ".." in PurePosixPath(recipe).parts
+            or not PurePosixPath(recipe).name or PurePosixPath(recipe).as_posix() != recipe
+            or not _text(review["builderWorkflow"]) or not BUILDER_WORKFLOW.fullmatch(review["builderWorkflow"])
+            or not _text(review["builderSourceCommit"]) or not re.fullmatch("[0-9a-f]{40}", review["builderSourceCommit"])):
+        raise ValueError("Invalid reviewed rebuild recipe or builder")
+    path = local_file(root, REBUILD)
+    raw = path.read_bytes()
+    if review["receiptSha256"] != hashlib.sha256(raw).hexdigest():
+        raise ValueError("Clean rebuild receipt differs from the reviewed bytes")
+    receipt = json_object(raw)
+    if (not _schema(receipt, 1) or receipt.get("scope") != "exact-source-clean-rebuild"
+            or receipt.get("status") != "verified" or receipt.get("scientificReproduction") != "not-run"
+            or receipt.get("publicationAuthorized") is not False
+            or receipt.get("builderSourceCommit") != review["builderSourceCommit"]
+            or receipt.get("recipe") != recipe or receipt.get("recipeSha256") != request["sourceRecipeSha256"]
+            or receipt.get("packageSha256") != request["canonicalPackageSha256"]
+            or type(receipt.get("packageSizeBytes")) is not int
+            or receipt["packageSizeBytes"] != package.stat().st_size):
+        raise ValueError("Clean rebuild does not identify the reviewed builder, recipe and ZIP")
+    source = receipt.get("sourceReconstruction")
+    environment = receipt.get("environment")
+    if (not _digest(receipt.get("compilerModuleSha256"))
+            or not isinstance(source, dict) or not _text(source.get("method"))
+            or not all(_digest(source.get(key)) for key in ("archiveSha256", "gitExecutableSha256"))
+            or not isinstance(environment, dict) or environment.get("recipeSha256") != receipt["recipeSha256"]
+            or not all(_text(environment.get(key)) for key in ("compilerVersion", "python", "zlib", "profile"))):
+        raise ValueError("Clean rebuild needs consistent source and environment evidence")
+
+
 def check_request(request: dict, root: Path, package: Path) -> None:
-    if (not _schema(request, 2) or request.get("experimentId") != root.name
+    if (not _schema(request, 3) or request.get("experimentId") != root.name
             or not _text(request.get("studyId")) or "lineage" not in request
             or request.get("requestedAction") != "publish-reviewed-compiled-experiment-release"):
-        raise ValueError("Expected a v2 release request for this exact experiment and study")
+        raise ValueError("Expected a v3 release request for this exact experiment and study")
     pins = {"canonicalPackageSha256": package, "offlineReplayReceiptSha256": local_file(root, REPLAY),
             "sourceRecipeSha256": local_file(root, RECIPE)}
     for key, path in pins.items():
         if not _digest(request.get(key)) or request[key] != sha256(path):
             raise ValueError(f"Staged file differs from the reviewed release request: {key}")
+    _check_rebuild(request, root, package)
 
 
 def inspect_package(root: Path, package: Path, digest: str) -> dict:
