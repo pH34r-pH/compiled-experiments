@@ -38,12 +38,13 @@ def check_candidate(
 
     # Archive verification has checked this checksum, filename, and the exact ZIP bytes.
     package = checksum.parent / filename.lstrip("*")
-    if experiment_id != RADIX:
-        request = load_json(local_file(directory, REQUEST))
-        check_request(request, directory, package)
-        reviewed = request["cleanRebuild"]
-        if (reviewed["builderWorkflow"], reviewed["builderSourceCommit"]) != (builder_workflow, builder_commit):
-            raise ValueError("Selected builder differs from the reviewed clean rebuild")
+    if experiment_id == RADIX:
+        raise ValueError("Historical #152 has no reviewed data-use declaration for a new release")
+    request = load_json(local_file(directory, REQUEST))
+    check_request(request, directory, package)
+    reviewed = request["cleanRebuild"]
+    if (reviewed["builderWorkflow"], reviewed["builderSourceCommit"]) != (builder_workflow, builder_commit):
+        raise ValueError("Selected builder differs from the reviewed clean rebuild")
     subprocess.run(
         [
             "gh", "attestation", "verify", str(package),

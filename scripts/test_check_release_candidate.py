@@ -1,39 +1,76 @@
 """Regression tests for the archive publication preflight."""
 
+from contextlib import redirect_stdout
+import io
+import json
 import subprocess
-import unittest
 from unittest.mock import patch
 
 import check_release_candidate as release
+from archive_linkage import RADIX, REQUEST, load_json, sha256
+from test_materialize_archive import BUILD_COMMIT, BUILDER, DATA_USE_FILE, StagedExperiment
+from verify_radix_scope import RELEASED_PACKAGE_SHA256
 
 
-class ReleaseCandidateTest(unittest.TestCase):
-    experiment = "dsl-issue-152-heldout-radix-replay-v1"
-    digest = "25612d81a480dd5f8148a0dc247db58cb2fd719fe619e75ef0cd4945b3c1364b"
+class ReleaseCandidateTest(StagedExperiment):
     archive_commit = "a" * 40
-    builder_workflow = "pH34r-pH/experiment-compiler/.github/workflows/lifecycle.yml"
-    builder_commit = "b" * 40
+    builder_workflow = BUILDER
+    builder_commit = BUILD_COMMIT
 
     def setUp(self):
-        self.enterContext(patch.object(release.subprocess, "check_output", return_value=self.archive_commit + "\n"))
-        self.attestation = self.enterContext(patch.object(release.subprocess, "run"))
+        super().setUp()
+        native = self.enterContext(patch.object(release, "subprocess"))
+        native.check_output.return_value = self.archive_commit + "\n"
+        self.attestation = native.run
+        self.enterContext(patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt))
 
     def check(self, **changes):
+        self.stage()
         values = {
-            "experiment_id": self.experiment,
-            "sha256": self.digest,
+            "experiment_id": self.experiment.name,
+            "sha256": sha256(self.package),
             "archive_commit": self.archive_commit,
             "builder_workflow": self.builder_workflow,
             "builder_commit": self.builder_commit,
         }
-        release.check_candidate(**(values | changes))
+        with patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent):
+            release.check_candidate(**(values | changes))
+
+    def test_historical_readback_has_no_grants_or_new_release_authority(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(release.verify_archive.main(inspect_sha256=RELEASED_PACKAGE_SHA256), 0)
+        self.assertEqual(json.loads(out.getvalue())["matches"][0]["dataUse"],
+                         {"status": "unassessed", "packageSha256": RELEASED_PACKAGE_SHA256})
+        with self.assertRaisesRegex(ValueError, "data.use"):
+            release.check_candidate(RADIX, RELEASED_PACKAGE_SHA256, self.archive_commit,
+                                    self.builder_workflow, self.builder_commit)
+        self.attestation.assert_not_called()
+
+    def test_preflight_rechecks_evidence_and_refuses_legacy_requests_before_attestation(self):
+        self.stage()
+        evidence = self.experiment / DATA_USE_FILE
+        request = self.experiment / REQUEST
+        args = self.experiment.name, sha256(self.package), self.archive_commit, self.builder_workflow, self.builder_commit
+        with patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent), \
+                patch.object(release.verify_archive, "main", return_value=0):
+            evidence.write_bytes(evidence.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "data.use"):
+                release.check_candidate(*args)
+            evidence.unlink()
+            legacy = load_json(request)
+            legacy["schemaVersion"] = 3
+            del legacy["dataUse"]
+            request.write_bytes(json.dumps(legacy).encode())
+            with self.assertRaisesRegex(ValueError, "v4"):
+                release.check_candidate(*args)
+            self.attestation.assert_not_called()
 
     def test_verifies_exact_archive_and_pins_upstream_signer(self):
         self.check()
-        package = release.verify_archive.EXPERIMENTS / self.experiment / "artifacts" / "issue152-replay.zip"
         self.attestation.assert_called_once_with(
             [
-                "gh", "attestation", "verify", str(package),
+                "gh", "attestation", "verify", str(self.package),
                 "--repo", "pH34r-pH/experiment-compiler",
                 "--signer-workflow", "pH34r-pH/experiment-compiler/.github/workflows/lifecycle.yml",
                 "--source-ref", "refs/heads/main",
@@ -64,6 +101,9 @@ class ReleaseCandidateTest(unittest.TestCase):
 
     def test_source_repository_can_sign_its_compiled_package(self):
         signer = "pH34r-pH/domain-scaling-lab/.github/workflows/example.yml"
+        reviewed = load_json(self.request)
+        reviewed["cleanRebuild"]["builderWorkflow"] = signer
+        self.request.write_bytes(json.dumps(reviewed).encode())
         self.check(builder_workflow=signer)
         command = self.attestation.call_args.args[0]
         self.assertEqual(command[command.index("--repo") + 1], "pH34r-pH/domain-scaling-lab")

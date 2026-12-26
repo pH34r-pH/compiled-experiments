@@ -6,7 +6,7 @@ For each publication release:
 
 1. Treat the experiment directory as immutable once released.
 2. Verify the canonical compiled ZIP against its recorded SHA-256.
-3. Verify Compiler integrity, the reviewed upstream clean rebuild receipt and the scientific replay receipt.
+3. Verify Compiler integrity, the reviewed upstream clean rebuild and replay receipts, and the source owner's data-use declaration.
 4. Update root `.zenodo.json` and `CITATION.cff` for the release being archived.
 5. Dispatch the owner-only release workflow with the reviewed archive and builder identities.
 6. Let the connected Zenodo GitHub integration archive that release.
@@ -36,6 +36,14 @@ comparison, producer and environment. Archive checks bind reported evidence.
 Human review still decides whether the work was independent and whether its
 scope supports the intended claims.
 
+Before staging public bytes, obtain the source owner's disclosure decision
+for this exact ZIP. Independently check the [data-use declaration](docs/archive-linkage.md#source-owned-data-use)
+against the cited authority, upstream terms and each included asset. Record
+the approved decisions and exact declaration digest in the version 4
+request. Stop if any public disclosure, distribution or immutable retention
+decision is unresolved. Keep restricted material upstream. Review the
+redacted public summary again on the exact commit chosen for publication.
+
 Use the exact package SHA-256 and review the workflow and commit that built or
 finalized it with Experiment Compiler. For a new submission these must match
 the reviewed `cleanRebuild` entry. Review the original rebuild environment
@@ -64,8 +72,10 @@ force and creates a release only for an existing tag. A retry may reuse a tag
 at the same commit if publication failed after tagging. If `main` moved, review
 the new revision before dispatching again.
 
-The existing #152 releases and the original release request remain historical
-records.
+The existing #152 releases and any retained version 3 archives remain
+readable. Their unassessed data use blocks a new publication through this
+gate. Keep historical files intact and use a newly reviewed submission for
+any future release.
 
 ## Versioning
 

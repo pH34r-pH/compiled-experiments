@@ -57,10 +57,11 @@ The canonical scientific artifact is the compiled ZIP named in each experiment R
 ## Materialize a reviewed archive
 
 Stage the single reviewed ZIP, experiment overview, reviewed source snapshot,
-`source/experiment.json`, `source/requirements.txt`, `receipts/clean-rebuild.json`
+`source/experiment.json`, `source/requirements.txt`, the source owner's
+`source/data-use.json`, `receipts/clean-rebuild.json`
 and `receipts/offline-replay-receipt.json` on `main`. A new
-[version 3 release request](docs/archive-linkage.md) binds the package,
-recipe, study, upstream rebuild and replay. Lifecycle requests also identify the exact plan and
+[version 4 release request](docs/archive-linkage.md) binds the package,
+recipe, study, reviewed use decisions, upstream rebuild and replay. Lifecycle requests also identify the exact plan and
 selected attempt. Each finalization has a separate archive directory.
 
 The repository owner runs **Materialize reviewed archive** on `main` with
@@ -72,7 +73,9 @@ separate release process controls publication.
 
 For a local read-only lookup, run `python scripts/verify_archive.py --inspect-sha256 HEX`
 with the complete package, selected attempt or plan digest. The report lists
-every matching archived finalization and its replay target. See the
+every matching archived finalization and its replay target. A ZIP's
+[data-use summary](docs/archive-linkage.md#source-owned-data-use) applies
+only to that ZIP. Historical #152 has no such assessment. See the
 [verification setup](docs/archive-linkage.md#offline-verification) for the
 pinned Compiler and the historical #152 exception.
 

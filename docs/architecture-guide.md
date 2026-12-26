@@ -20,6 +20,7 @@ With only #152 in the checkout, the first command reports one released experimen
 | `status`, `errors` | `verified`, `[]` | The local checks passed and at least one record matched. |
 | `matches[0].matchedRoles` | `["released-package"]` | The digest identifies the canonical ZIP. A lifecycle lookup can also match a plan or selected attempt shared by multiple records. |
 | `matches[0].replay` | `matched` with scope `historical-retained-trace-analysis` | The archived replay used existing measurements. |
+| `matches[0].dataUse.status` | `unassessed` | No reviewed use declaration accompanies the historical ZIP. |
 | `release`, `scientificAcceptance` | Both `outside-this-check` | The local label `released-package` establishes neither hosted publication nor scientific acceptance. |
 
 ## Follow the evidence for #152
@@ -48,12 +49,12 @@ For actual execution, the [experiment's replay instructions](../experiments/dsl-
 
 ## How a new archive arrives
 
-[Experiment Compiler](https://github.com/pH34r-pH/experiment-compiler) produces a package and verifies its declared contents. The archive takes the exact approved bytes. A new submission follows the [version 3 contract](archive-linkage.md), while #152 retains its original version 1 request.
+[Experiment Compiler](https://github.com/pH34r-pH/experiment-compiler) produces a package and verifies its declared contents. The archive takes the exact approved bytes. A new submission follows the [version 4 contract](archive-linkage.md), while #152 retains its original version 1 request.
 
 ```mermaid
 flowchart TD
-  ArcInput["Approved ZIP, recipe, rebuild and replay receipts"] --> ArcPreview["Build a temporary preview"]
-  ArcRequest["Reviewed request pins all four files"] --> ArcPreview
+  ArcInput["Approved ZIP, recipe, data-use declaration, rebuild and replay receipts"] --> ArcPreview["Build a temporary preview"]
+  ArcRequest["Reviewed request pins all five files and source decisions"] --> ArcPreview
   ArcPreview --> ArcReader["Check rebuild evidence and inspect the ZIP with the pinned Compiler"]
   ArcReader --> ArcReplay["Check the replay target and exact output digest"]
   ArcReplay --> ArcStage["Stage metadata and write SHA256SUMS last"]

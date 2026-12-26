@@ -111,11 +111,14 @@ def _integrity_receipt(root: Path, artifact: Path, expected: str) -> dict:
 
 def _relationships(root: Path, package: str, request: dict | None = None, record: dict | None = None) -> dict:
     roles = {"released-package": package}
+    data_use = {"status": "unassessed", "packageSha256": package}
     if request is None or record is None:
         study = root.name
         replay = {"scope": "historical-retained-trace-analysis", "status": "matched"}
     else:
         study = request["studyId"]
+        if request["schemaVersion"] == 4:
+            data_use.update(request["dataUse"], status="source-declared", scope="released-package")
         replay = {"scope": "source-reported-exact-output", "status": record["status"],
                   "target": record["target"], "packageSha256": record["packageSha256"]}
         roles["replay-target"] = record["packageSha256"]
@@ -123,7 +126,7 @@ def _relationships(root: Path, package: str, request: dict | None = None, record
             roles.update({"selected-attempt": request["lineage"]["attemptPackageSha256"],
                           "plan": request["lineage"]["planPackageSha256"]})
     return {"experimentId": root.name, "studyId": study, "packageSha256": package,
-            "roles": roles, "replay": replay}
+            "roles": roles, "replay": replay, "dataUse": data_use}
 
 
 def main(*, inspect_sha256: str | None = None) -> int:
@@ -146,6 +149,9 @@ def main(*, inspect_sha256: str | None = None) -> int:
         if record is not None and inspect_sha256 is not None:
             matched = [role for role, value in record["roles"].items() if value == inspect_sha256]
             if matched:
+                if "released-package" not in matched:
+                    # A declaration for a final ZIP does not travel to its parent or plan.
+                    record["dataUse"] = {"status": "unassessed", "packageSha256": inspect_sha256}
                 matches.append({**record, "matchedRoles": matched})
     if inspect_sha256 is not None:
         status = "conflicting" if errors else "verified" if matches else "missing"

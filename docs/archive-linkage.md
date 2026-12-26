@@ -1,6 +1,6 @@
 # Archive linkage
 
-To check an existing ZIP first, follow the [offline verification and architecture guide](architecture-guide.md). It walks through the historical #152 evidence and explains where the version 3 request applies.
+To check an existing ZIP first, follow the [offline verification and architecture guide](architecture-guide.md). It walks through the historical #152 evidence and explains where the version 4 request applies.
 
 ## What the archive checks
 
@@ -11,8 +11,9 @@ disclosure, scientific interpretation, attestation and release. A source
 claim that a replay matched does not establish who performed it, whether it
 was independent, or whether it reproduced every stage of the study.
 
-New materializations require a version 3 request, a reviewed upstream clean
-rebuild and a matched, exact-output replay. Integrity-only packages can remain staged. They cannot pass this
+New materializations require a version 4 request, source-owned data-use
+decisions, a reviewed upstream clean rebuild and a matched, exact-output
+replay. Integrity-only packages can remain staged. They cannot pass this
 release profile. The existing #152 files, release request and dedicated
 scope checks stay in place, including their explicit unavailable screening
 inputs and numerical differences. A check of the retained trace analysis
@@ -32,6 +33,7 @@ the same study and closure identities as their finalization.
 | `artifacts/<name>.zip` | Exactly one reviewed package. The accepted lifecycle role is a finalization. |
 | `source/experiment.json` | Reviewed recipe with a complete ZIP SHA-256 and byte length. Its ID is outside the ZIP and requires its own review. Review source paths and publication metadata for disclosure before staging. |
 | `source/requirements.txt` | Retained replay environment requirements, including an explicit empty set when appropriate. |
+| `source/data-use.json` | Exact public declaration from the source owner for this ZIP and recipe. |
 | `receipts/clean-rebuild.json` | Exact original successful Compiler clean rebuild receipt for the submitted ZIP and recipe. |
 | `receipts/offline-replay-receipt.json` | A reviewed replay record in the shape below. |
 
@@ -40,11 +42,12 @@ The reviewed JSON file under `release-requests/` must supply these fields.
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Integer 3. The replay receipt keeps its own version 2. |
+| `schemaVersion` | Integer 4. The replay receipt keeps its own version 2. |
 | `requestedAction` | `publish-reviewed-compiled-experiment-release`. |
 | `experimentId`, `studyId` | The specific reviewed recipe ID and the Compiler's study ID. |
 | `canonicalPackageSha256`, `sourceRecipeSha256`, `offlineReplayReceiptSha256` | The three independently reviewed byte identities. |
 | `cleanRebuild` | Reviewed upstream build identity and receipt digest as described below. |
+| `dataUse` | Independently reviewed source decisions and exact declaration digest. |
 | `lineage` | An object with `attemptId`, `attemptPackageSha256` and `planPackageSha256` for lifecycle finalizations. Use JSON null for new legacy-profile packages. |
 
 The `cleanRebuild` object has exactly four fields.
@@ -79,6 +82,46 @@ matches its path and digest to the manifest. Only a plain missing status
 without a reference means no revision was claimed. Conflicting coverage or
 revision evidence fails. Missing campaign coverage remains unassessed.
 A partial census has an unknown denominator.
+
+## Source-owned data use
+
+Obtain the original, public-safe `source/data-use.json` from the source
+owner. Keep its exact UTF-8 JSON bytes, up to 16 KiB. This version covers
+one complete released ZIP. The reviewer must check every included corpus,
+model-derived artifact and third-party dependency against the applicable
+terms. If the decisions cannot describe the whole ZIP, hold the submission.
+Keep sensitive evidence and source material with the owner.
+
+The declaration has integer `schemaVersion` 1 and `scope` equal to
+`released-package`. Its `experimentId` and `studyId` match the request.
+`packageSha256` and `recipeSha256` identify the exact reviewed ZIP and
+retained recipe. The five remaining fields below must also appear in the
+request's `dataUse` object. That object has one additional field,
+`evidenceSha256`, the independently reviewed digest of the complete
+source declaration. Both records use exactly the listed fields.
+
+| Shared field | What the source declares and the reviewer checks |
+| --- | --- |
+| `sourceAuthority` | The `repository` in owner/repository form, nonzero lowercase 40-character Git `commit` and relative POSIX `path` of the source policy or decision underlying the declaration. Use public identifiers only. The path contains ASCII letters, digits, dots, underscores, hyphens and slashes, up to 256 characters, with no empty, dot or parent components. |
+| `actions` | Separate `allow`, `review` or `deny` for each of `evaluate`, `ai-augment`, `ai-training`, `generative-ai-training`, `derive`, `distribute`, `publish` and `retain`. Public archival requires explicit `allow` for distribution, publication and retention. No choice implies any other choice. |
+| `privacy` | `public-no-personal-data` or `public-redacted` after disclosure review. |
+| `retention` | `immutable-public-archive`, including the permanent public record. |
+| `decontamination` | `checked-no-overlap-detected`, `overlap-reported`, `not-assessed` or `not-applicable`. Preserve unassessed or adverse findings. The archive performs no test for overlap. |
+
+The source authority identifies the basis for the decision and can differ
+from the builder and replay producer. Check the upstream revision and the
+identity and authority of the source owner independently before recording
+these pins. The offline check compares the declaration, the reviewed request
+and the retained bytes. It cannot authenticate the author, grant rights,
+replace licensing review or approve a release. Public visibility and the
+repository license supply no missing decisions.
+
+Digest lookup exposes `dataUse.status` as `source-declared` for the exact
+ZIP. A plan or selected attempt gets no rights from that ZIP. These lookups,
+the historical #152 ZIP and retained version 3 records report `unassessed`
+with the queried digest. Version 3 readback continues to require its clean
+rebuild and replay. Only version 4 is eligible for new materialization or
+publication. Preserve historical records unchanged.
 
 ## Offline replay receipt
 
@@ -132,5 +175,5 @@ For the cross-repository tests, also set `HISTORICAL_COMPILER_ROOT` to a
 checkout of [the prior integrity reader](https://github.com/pH34r-pH/experiment-compiler/tree/499dd4793e866b6677c4a228c8d6ebc0c9bbdd28)
 and run `python -m unittest discover -s scripts -p 'test_*.py'`. CI supplies
 both revisions. The tests use real retained Muon parent and plan bytes,
-synthetic replay claims and a second disposable finalization. They provide
+synthetic replay and data-use claims and a second disposable finalization. They provide
 interoperability evidence only.
