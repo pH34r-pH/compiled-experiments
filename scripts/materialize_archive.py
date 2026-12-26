@@ -15,7 +15,8 @@ from zipfile import BadZipFile, ZipFile
 
 from archive_linkage import (
     CHECKSUM, COMPILER, DATA_USE, GENERATED, LINKAGE, METADATA, NAME, REBUILD, RECIPE, REPLAY, REQUEST,
-    REQUIREMENTS, VERIFICATION, check_request, compiler_environment, load_json, local_file, sha256,
+    REQUIREMENTS, VERIFICATION, check_request, compiler_environment, load_json, local_file, require_active_release,
+    sha256,
 )
 from verify_archive import ROOT, verify_experiment
 
@@ -37,7 +38,9 @@ def reviewed_inputs(root: Path, experiment_id: str, request_name: str) -> tuple[
     if len(packages) != 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.zip", packages[0].name):
         raise ValueError("Expected exactly one staged ZIP")
     package = local_file(experiment, f"artifacts/{packages[0].name}")
-    check_request(load_json(request), experiment, package)
+    reviewed = load_json(request)
+    check_request(reviewed, experiment, package)
+    require_active_release(experiment, reviewed["canonicalPackageSha256"])
     return experiment, package, request, request_digest
 
 
@@ -78,13 +81,17 @@ def materialize(root: Path, experiment_id: str, request_name: str) -> None:
         prepare_preview(experiment, package, request, request_digest, preview)
         if sha256(request) != request_digest:
             raise ValueError("Release request changed after review")
-        check_request(load_json(preview / REQUEST), experiment, package)
+        reviewed = load_json(preview / REQUEST)
+        check_request(reviewed, experiment, package)
+        require_active_release(experiment, reviewed["canonicalPackageSha256"])
         if sha256(local_file(experiment, REQUIREMENTS)) != sha256(preview / REQUIREMENTS):
             raise ValueError("Requirements changed after review")
         created = []
         try:
             # Publish the checksum last. A partial set cannot declare a release.
             for member in GENERATED:
+                if member == CHECKSUM:
+                    require_active_release(experiment, reviewed["canonicalPackageSha256"])
                 output = experiment / member
                 with output.open("xb") as destination:
                     created.append(output)

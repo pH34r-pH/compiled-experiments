@@ -99,6 +99,56 @@ class ReleaseCandidateTest(StagedExperiment):
         with self.assertRaises(subprocess.CalledProcessError):
             self.check()
 
+    def test_retracted_or_superseded_package_is_not_release_eligible(self):
+        self.stage()
+        digest = sha256(self.package)
+        common = {"schemaVersion": 1, "experimentId": self.experiment.name, "packageSha256": digest,
+                  "date": "2026-12-01", "decisionSha256": "d" * 64}
+        records = (
+            {**common, "state": "retracted"},
+            {**common, "state": "superseded", "successorPackageSha256": "e" * 64},
+        )
+        with patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent), \
+                patch.object(release.verify_archive, "main", return_value=0):
+            for record in records:
+                with self.subTest(state=record["state"]):
+                    (self.experiment / "receipts/2026-12-01-release-status.json").write_text(json.dumps(record))
+                    args = (self.experiment.name, digest, self.archive_commit, self.builder_workflow, self.builder_commit)
+                    with self.assertRaisesRegex(ValueError, record["state"]):
+                        release.check_candidate(*args)
+        self.attestation.assert_not_called()
+
+    def test_verified_archive_can_report_retraction_without_rewriting_history(self):
+        self.stage()
+        digest = sha256(self.package)
+        out = io.StringIO()
+        (self.experiment / "receipts/2026-12-01-release-status.json").write_text(json.dumps({
+            "schemaVersion": 1, "experimentId": self.experiment.name, "packageSha256": digest,
+            "date": "2026-12-01", "state": "retracted", "decisionSha256": "d" * 64,
+        }))
+        with patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent), redirect_stdout(out):
+            self.assertEqual(release.verify_archive.main(inspect_sha256=digest), 0)
+        readback = json.loads(out.getvalue())
+        self.assertEqual(readback["status"], "verified")
+        match, = readback["matches"]
+        self.assertEqual(match["releaseLifecycle"]["state"], "retracted")
+        self.assertEqual(match["releaseLifecycle"]["packageSha256"], digest)
+        self.assertEqual(match["dataUse"]["status"], "source-declared")
+        self.assertEqual(sha256(self.package), digest)
+        self.attestation.assert_not_called()
+
+    def test_terminal_record_added_during_signature_check_stops_publication(self):
+        def retract(*args, **kwargs):
+            (self.experiment / "receipts/2026-12-01-release-status.json").write_text(json.dumps({
+                "schemaVersion": 1, "experimentId": self.experiment.name, "packageSha256": sha256(self.package),
+                "date": "2026-12-01", "state": "retracted", "decisionSha256": "c" * 64,
+            }))
+
+        self.attestation.side_effect = retract
+        with self.assertRaisesRegex(ValueError, "retracted"):
+            self.check()
+        self.attestation.assert_called_once()
+
     def test_source_repository_can_sign_its_compiled_package(self):
         signer = "pH34r-pH/domain-scaling-lab/.github/workflows/example.yml"
         reviewed = load_json(self.request)

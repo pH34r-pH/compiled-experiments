@@ -123,6 +123,42 @@ with the queried digest. Version 3 readback continues to require its clean
 rebuild and replay. Only version 4 is eligible for new materialization or
 publication. Preserve historical records unchanged.
 
+## Retraction and supersession
+
+Keep a released ZIP, checksum, and existing receipts unchanged. A reviewed
+terminal lifecycle decision is recorded in an additional append-only
+`receipts/YYYY-MM-DD-release-status.json` record. The filename date must
+match the record's `date`. A retraction uses these fields.
+
+```json
+{
+  "schemaVersion": 1,
+  "experimentId": "sample-v1",
+  "packageSha256": "<exact released ZIP SHA-256>",
+  "date": "2026-12-01",
+  "state": "retracted",
+  "decisionSha256": "<reviewed decision file SHA-256>"
+}
+```
+
+Use `state: "superseded"` only when the record also includes
+`successorPackageSha256` with a different exact package digest. A package
+has at most one terminal record. Duplicate, conflicting, malformed, renamed
+reserved-suffix, or identity-mismatched status records invalidate archive
+readback. `decisionSha256` is an asserted reference to a separately held
+decision. The owner must inspect those bytes, check their digest and
+authority, and verify any successor before approving the receipt. This
+reader checks the reference format only. Do not include restricted source
+material or the private decision in the public archive.
+
+Digest lookup reports `releaseLifecycle` for the **released package** in
+each matching experiment, including when a query matched a parent or plan.
+An `active` result means no terminal record was found in the inspected
+checkout. It supplies no rights, attestation or evidence of publication.
+Retraction leaves the ZIP's integrity result intact. Both terminal states
+block materialization and new-release preflight. Hosted releases and
+Zenodo records require [separate owner action](../RELEASING.md#human-publication-boundary).
+
 ## Offline replay receipt
 
 Use the following fields from an actual reviewed replay. The Archive does

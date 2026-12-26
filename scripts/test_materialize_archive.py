@@ -159,6 +159,50 @@ class StagedExperiment(unittest.TestCase):
 
 
 class MaterializationTests(StagedExperiment):
+    def write_terminal_status(self, state):
+        record = {
+            "schemaVersion": 1, "experimentId": self.experiment.name,
+            "packageSha256": sha256(self.package), "date": "2026-12-01",
+            "state": state, "decisionSha256": "a" * 64,
+        }
+        if state == "superseded":
+            record["successorPackageSha256"] = "b" * 64
+        path = self.experiment / "receipts/2026-12-01-release-status.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+    def assert_status_blocks_before_compiler(self):
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt) as compiler:
+            with self.assertRaises(ValueError):
+                self.stage()
+            compiler.assert_not_called()
+        self.assertFalse(any((self.experiment / member).exists() for member in GENERATED))
+
+    def test_retracted_status_blocks_materialization_before_compiler(self):
+        self.write_terminal_status("retracted")
+        self.assert_status_blocks_before_compiler()
+
+    def test_superseded_status_blocks_materialization_before_compiler(self):
+        self.write_terminal_status("superseded")
+        self.assert_status_blocks_before_compiler()
+
+    def test_malformed_reserved_status_blocks_materialization_before_compiler(self):
+        path = self.experiment / "receipts/2026-12-01-renamed-release-status.json"
+        path.write_text("{}", encoding="utf-8")
+        self.assert_status_blocks_before_compiler()
+
+    def test_status_added_during_preview_blocks_all_generated_files(self):
+        def compile_then_retract(args, **kwargs):
+            result = self.compile_receipt(args, **kwargs)
+            if args[4] == "verify":
+                self.write_terminal_status("retracted")
+            return result
+
+        with patch("materialize_archive.subprocess.run", side_effect=compile_then_retract) as compiler:
+            with self.assertRaises(ValueError):
+                self.stage()
+            self.assertTrue(compiler.called)
+        self.assertFalse(any((self.experiment / member).exists() for member in GENERATED))
+
     def test_no_source_decisions_cannot_be_promoted_by_a_v3_request(self):
         request = json.loads(self.request.read_bytes())
         request.pop("dataUse", None)

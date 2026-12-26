@@ -1,6 +1,7 @@
 """Archive-owned policy for exact public package, lineage and replay joins."""
 from __future__ import annotations
 
+from datetime import date
 import hashlib
 import json
 import math
@@ -23,6 +24,8 @@ VERIFICATION = "receipts/experiment-compiler-verify-receipt.json"
 REPLAY = "receipts/offline-replay-receipt.json"
 REBUILD = "receipts/clean-rebuild.json"
 DATA_USE = "source/data-use.json"
+RELEASE_STATUS_SUFFIX = "-release-status.json"
+RELEASE_STATUS_PATH = re.compile(r"receipts/([0-9]{4}-[0-9]{2}-[0-9]{2})-release-status\.json")
 RECIPE = "source/experiment.json"
 REQUIREMENTS = "source/requirements.txt"
 REQUEST = "receipts/reviewed-release-request.json"
@@ -168,6 +171,61 @@ def _check_data_use(request: dict, root: Path) -> None:
     }
     if not _schema(declaration, 1) or declaration != expected:
         raise ValueError("Source data-use declaration differs from the reviewed release or decisions")
+
+
+def _status_paths(directory: Path):
+    # Explicit traversal propagates unreadable subdirectories instead of
+    # treating a failed glob as evidence of no terminal decision.
+    for path in sorted(directory.iterdir()):
+        if path.is_symlink():
+            raise ValueError("Expected ordinary archive receipts")
+        if path.name.casefold().endswith(RELEASE_STATUS_SUFFIX):
+            yield path
+        elif path.is_dir():
+            yield from _status_paths(path)
+
+
+def release_lifecycle(root: Path, package_sha256: str) -> dict:
+    """Read the optional single terminal status without changing package identity."""
+    directory = root / "receipts"
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("Expected an ordinary receipts directory")
+    records = []
+    for path in _status_paths(directory):
+        relative = path.relative_to(root).as_posix()
+        match = RELEASE_STATUS_PATH.fullmatch(relative)
+        if match is None:
+            raise ValueError("Malformed release status receipt path")
+        record = load_json(local_file(root, relative))
+        common = {"schemaVersion", "experimentId", "packageSha256", "date", "state", "decisionSha256"}
+        state = record.get("state")
+        expected = common | ({"successorPackageSha256"} if state == "superseded" else set())
+        if (set(record) != expected or not _schema(record, 1)
+                or record.get("experimentId") != root.name or record.get("packageSha256") != package_sha256
+                or record.get("date") != match[1] or not _digest(record.get("decisionSha256"))
+                or not isinstance(state, str) or state not in {"retracted", "superseded"}):
+            raise ValueError("Release status does not identify this package and decision reference")
+        try:
+            if date.fromisoformat(record["date"]).isoformat() != record["date"]:
+                raise ValueError
+        except ValueError as error:
+            raise ValueError("Invalid release status date") from error
+        if state == "superseded" and (
+                not _digest(record.get("successorPackageSha256"))
+                or record["successorPackageSha256"] == package_sha256):
+            raise ValueError("Supersession requires a distinct successor package digest")
+        records.append(record)
+    if len(records) > 1:
+        raise ValueError("Duplicate or conflicting terminal release status receipts")
+    if not records:
+        return {"state": "active", "packageSha256": package_sha256}
+    return {key: value for key, value in records[0].items() if key != "schemaVersion"}
+
+
+def require_active_release(root: Path, package_sha256: str) -> None:
+    status = release_lifecycle(root, package_sha256)
+    if status["state"] != "active":
+        raise ValueError(f"Archive package is {status['state']} and cannot be released again")
 
 
 def check_request(request: dict, root: Path, package: Path, *, allow_v3_readback: bool = False) -> None:

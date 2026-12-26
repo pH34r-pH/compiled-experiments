@@ -6,7 +6,7 @@ import re
 import subprocess
 
 import verify_archive
-from archive_linkage import BUILDER_WORKFLOW, RADIX, REQUEST, check_request, load_json, local_file
+from archive_linkage import BUILDER_WORKFLOW, RADIX, REQUEST, check_request, load_json, local_file, require_active_release
 
 
 def check_candidate(
@@ -42,6 +42,7 @@ def check_candidate(
         raise ValueError("Historical #152 has no reviewed data-use declaration for a new release")
     request = load_json(local_file(directory, REQUEST))
     check_request(request, directory, package)
+    require_active_release(directory, sha256)
     reviewed = request["cleanRebuild"]
     if (reviewed["builderWorkflow"], reviewed["builderSourceCommit"]) != (builder_workflow, builder_commit):
         raise ValueError("Selected builder differs from the reviewed clean rebuild")
@@ -62,6 +63,7 @@ def check_candidate(
     )
     if verify_archive.sha256(package) != sha256:
         raise ValueError("Canonical package changed during provenance verification")
+    require_active_release(directory, sha256)
 
 
 def main() -> int:
