@@ -6,10 +6,7 @@ import re
 import subprocess
 
 import verify_archive
-
-BUILDER_WORKFLOW = re.compile(
-    r"(pH34r-pH/[A-Za-z0-9][A-Za-z0-9_.-]*)/\.github/workflows/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml"
-)
+from archive_linkage import BUILDER_WORKFLOW, RADIX, REQUEST, check_request, load_json, local_file
 
 
 def check_candidate(
@@ -41,6 +38,12 @@ def check_candidate(
 
     # Archive verification has checked this checksum, filename, and the exact ZIP bytes.
     package = checksum.parent / filename.lstrip("*")
+    if experiment_id != RADIX:
+        request = load_json(local_file(directory, REQUEST))
+        check_request(request, directory, package)
+        reviewed = request["cleanRebuild"]
+        if (reviewed["builderWorkflow"], reviewed["builderSourceCommit"]) != (builder_workflow, builder_commit):
+            raise ValueError("Selected builder differs from the reviewed clean rebuild")
     subprocess.run(
         [
             "gh", "attestation", "verify", str(package),

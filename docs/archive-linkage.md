@@ -1,6 +1,6 @@
 # Archive linkage
 
-To check an existing ZIP first, follow the [offline verification and architecture guide](architecture-guide.md). It walks through the historical #152 evidence and explains where the version 2 checks apply.
+To check an existing ZIP first, follow the [offline verification and architecture guide](architecture-guide.md). It walks through the historical #152 evidence and explains where the version 3 request applies.
 
 ## What the archive checks
 
@@ -11,8 +11,8 @@ disclosure, scientific interpretation, attestation and release. A source
 claim that a replay matched does not establish who performed it, whether it
 was independent, or whether it reproduced every stage of the study.
 
-New materializations require a version 2 request and a matched, exact-output
-replay. Integrity-only packages can remain staged. They cannot pass this
+New materializations require a version 3 request, a reviewed upstream clean
+rebuild and a matched, exact-output replay. Integrity-only packages can remain staged. They cannot pass this
 release profile. The existing #152 files, release request and dedicated
 scope checks stay in place, including their explicit unavailable screening
 inputs and numerical differences. A check of the retained trace analysis
@@ -32,6 +32,7 @@ the same study and closure identities as their finalization.
 | `artifacts/<name>.zip` | Exactly one reviewed package. The accepted lifecycle role is a finalization. |
 | `source/experiment.json` | Reviewed recipe with a complete ZIP SHA-256 and byte length. Its ID is outside the ZIP and requires its own review. Review source paths and publication metadata for disclosure before staging. |
 | `source/requirements.txt` | Retained replay environment requirements, including an explicit empty set when appropriate. |
+| `receipts/clean-rebuild.json` | Exact original successful Compiler clean rebuild receipt for the submitted ZIP and recipe. |
 | `receipts/offline-replay-receipt.json` | A reviewed replay record in the shape below. |
 
 All file digests use lowercase SHA-256 of exact bytes. Preserve line endings.
@@ -39,11 +40,35 @@ The reviewed JSON file under `release-requests/` must supply these fields.
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Integer 2. |
+| `schemaVersion` | Integer 3. The replay receipt keeps its own version 2. |
 | `requestedAction` | `publish-reviewed-compiled-experiment-release`. |
 | `experimentId`, `studyId` | The specific reviewed recipe ID and the Compiler's study ID. |
 | `canonicalPackageSha256`, `sourceRecipeSha256`, `offlineReplayReceiptSha256` | The three independently reviewed byte identities. |
+| `cleanRebuild` | Reviewed upstream build identity and receipt digest as described below. |
 | `lineage` | An object with `attemptId`, `attemptPackageSha256` and `planPackageSha256` for lifecycle finalizations. Use JSON null for new legacy-profile packages. |
+
+The `cleanRebuild` object has exactly four fields.
+
+| Field | Source |
+| --- | --- |
+| `receiptSha256` | Digest of the original upstream receipt bytes. |
+| `builderWorkflow` | Reviewed `pH34r-pH/<repository>/.github/workflows/<file>.yml` identity. |
+| `builderSourceCommit` | The builder's exact 40-character lowercase Git commit. |
+| `recipe` | Relative POSIX recipe path in the builder's source, before copying to `source/experiment.json`. |
+
+Review the original evidence before pinning these fields. The builder can
+differ from the pinned Compiler reader. Production preflight requires the
+chosen workflow and commit to agree with the request and independently runs
+native attestation verification against the ZIP. It does not treat the
+receipt as a signature or as proof of who controlled the rebuild environment.
+
+The receipt must report `exact-source-clean-rebuild` version 1, status
+`verified`, scientific reproduction `not-run` and publication authorization
+`false`. Archive checks the commit, recipe path and digest, ZIP length and
+digest, compiler module digest, source reconstruction metadata and environment
+record. Keep failed and incomplete results in their upstream evidence store.
+Obtain a fresh reviewed request for a replacement. Earlier version 2 requests
+cannot supply this proof. No historical #152 record is rewritten.
 
 The request cannot turn an arbitrary parent into the selected one. The
 Compiler checks the finalization's decision and review, selected action,

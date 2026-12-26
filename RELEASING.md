@@ -6,7 +6,7 @@ For each publication release:
 
 1. Treat the experiment directory as immutable once released.
 2. Verify the canonical compiled ZIP against its recorded SHA-256.
-3. Verify Compiler integrity receipts and the scientific replay receipt.
+3. Verify Compiler integrity, the reviewed upstream clean rebuild receipt and the scientific replay receipt.
 4. Update root `.zenodo.json` and `CITATION.cff` for the release being archived.
 5. Dispatch the owner-only release workflow with the reviewed archive and builder identities.
 6. Let the connected Zenodo GitHub integration archive that release.
@@ -37,8 +37,11 @@ Human review still decides whether the work was independent and whether its
 scope supports the intended claims.
 
 Use the exact package SHA-256 and review the workflow and commit that built or
-finalized it with Experiment Compiler. Use the following command in a clean
-checkout of the reviewed archive commit.
+finalized it with Experiment Compiler. For a new submission these must match
+the reviewed `cleanRebuild` entry. Review the original rebuild environment
+and determine who controlled it. A matching receipt alone cannot establish
+independence. If a rebuild failed, preserve the failure upstream and hold
+the request. Run the following check in a clean checkout of the reviewed archive commit.
 
 ```bash
 python scripts/check_release_candidate.py \
