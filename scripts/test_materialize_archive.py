@@ -14,6 +14,7 @@ from archive_linkage import COMPILER, RECIPE, REQUEST, REQUIREMENTS
 from verify_archive import sha256, verify_experiment
 
 REBUILD_FILE = "receipts/clean-rebuild.json"
+DATA_USE_FILE = "source/data-use.json"
 BUILDER = "pH34r-pH/experiment-compiler/.github/workflows/lifecycle.yml"
 BUILD_COMMIT = "b" * 40
 
@@ -47,9 +48,31 @@ def replay_record(experiment, study, target, digest, path, output):
     }
 
 
+def synthetic_decisions():
+    """Exercise separate choices only. No real artifact or owner grants rights."""
+    return {
+        "sourceAuthority": {"repository": "example/synthetic-owner", "commit": "c" * 40,
+                            "path": "review/fixture.json"},
+        "actions": {"evaluate": "allow", "ai-augment": "deny", "ai-training": "review", "generative-ai-training": "deny",
+                    "derive": "deny", "distribute": "allow", "publish": "allow", "retain": "allow"},
+        "privacy": "public-redacted", "retention": "immutable-public-archive",
+        "decontamination": "not-assessed",
+    }
+
+
+def stage_synthetic_data_use(experiment, study, package):
+    declaration = {
+        "schemaVersion": 1, "scope": "released-package", "experimentId": experiment.name,
+        "studyId": study, "packageSha256": sha256(package), "recipeSha256": sha256(experiment / RECIPE),
+        **synthetic_decisions(),
+    }
+    (experiment / DATA_USE_FILE).write_bytes(json.dumps(declaration).encode())
+
+
 def request_record(experiment, study, package, lineage):
     return {
-        "schemaVersion": 3, "experimentId": experiment.name, "studyId": study, "lineage": lineage,
+        "schemaVersion": 4, "experimentId": experiment.name, "studyId": study, "lineage": lineage,
+        "dataUse": {**synthetic_decisions(), "evidenceSha256": sha256(experiment / DATA_USE_FILE)},
         "cleanRebuild": {"receiptSha256": sha256(experiment / REBUILD_FILE),
                          "recipe": f"examples/{experiment.name}/experiment.json",
                          "builderWorkflow": BUILDER, "builderSourceCommit": BUILD_COMMIT},
@@ -59,7 +82,7 @@ def request_record(experiment, study, package, lineage):
     }
 
 
-class MaterializationTests(unittest.TestCase):
+class StagedExperiment(unittest.TestCase):
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -93,6 +116,7 @@ class MaterializationTests(unittest.TestCase):
         self.request = self.root / "release-requests/sample-v2.json"
         self.request.parent.mkdir()
         stage_synthetic_rebuild(self.experiment, self.package)
+        stage_synthetic_data_use(self.experiment, self.study, self.package)
         self.write_request()
 
     def write_request(self, **changes):
@@ -133,6 +157,20 @@ class MaterializationTests(unittest.TestCase):
     def stage(self):
         materialize(self.root, self.experiment.name, self.request.name)
 
+
+class MaterializationTests(StagedExperiment):
+    def test_no_source_decisions_cannot_be_promoted_by_a_v3_request(self):
+        request = json.loads(self.request.read_bytes())
+        request.pop("dataUse", None)
+        request["schemaVersion"] = 3
+        self.request.write_bytes(json.dumps(request).encode())
+        (self.experiment / DATA_USE_FILE).unlink()
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt) as compiler:
+            with self.assertRaises(ValueError):
+                self.stage()
+            compiler.assert_not_called()
+        self.assertFalse(any((self.experiment / member).exists() for member in GENERATED))
+
     def test_no_rebuild_evidence_cannot_be_promoted_by_a_legacy_request(self):
         request = json.loads(self.request.read_bytes())
         request.pop("cleanRebuild", None)
@@ -147,6 +185,7 @@ class MaterializationTests(unittest.TestCase):
     def test_stages_metadata_for_verified_package_and_preserves_replay(self):
         replay = self.replay.read_bytes()
         rebuild = (self.experiment / REBUILD_FILE).read_bytes()
+        declaration = (self.experiment / DATA_USE_FILE).read_bytes()
         with patch.dict(os.environ, {"GH_TOKEN": "synthetic", "GITHUB_TOKEN": "synthetic"}), \
                 patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
             self.stage()
@@ -154,6 +193,7 @@ class MaterializationTests(unittest.TestCase):
         self.assertEqual((self.experiment / CHECKSUM).read_text(), f"{sha256(self.package)}  frozen.zip\n")
         self.assertEqual(self.replay.read_bytes(), replay)
         self.assertEqual((self.experiment / REBUILD_FILE).read_bytes(), rebuild)
+        self.assertEqual((self.experiment / DATA_USE_FILE).read_bytes(), declaration)
         self.assertTrue((self.experiment / VERIFICATION).is_file())
         self.assertEqual((self.experiment / REQUEST).read_bytes(), self.request.read_bytes())
         with self.assertRaisesRegex(ValueError, "already exists"):

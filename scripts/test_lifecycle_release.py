@@ -18,7 +18,10 @@ from archive_linkage import (
     VERIFICATION, _expected_outputs, inspect_package, load_json, sha256,
 )
 from materialize_archive import materialize
-from test_materialize_archive import REBUILD_FILE, replay_record, request_record, stage_synthetic_rebuild
+from test_materialize_archive import (
+    DATA_USE_FILE, REBUILD_FILE, replay_record, request_record, stage_synthetic_data_use,
+    stage_synthetic_rebuild, synthetic_decisions,
+)
 from verify_radix_scope import RELEASED_PACKAGE_SHA256 as RADIX_SHA256
 
 SOURCE = os.environ.get("EXPERIMENT_COMPILER_ROOT")
@@ -61,6 +64,7 @@ class LifecycleReleaseTests(unittest.TestCase):
         receipt = replay_record(experiment, study, target, digest, output, expected)
         (experiment / REPLAY).write_bytes(json.dumps(receipt).encode())
         stage_synthetic_rebuild(experiment, destination)
+        stage_synthetic_data_use(experiment, study, destination)
         request = self.root / "release-requests" / (name + ".json")
         request.write_bytes(json.dumps(request_record(experiment, study, destination, lineage)).encode())
         return experiment, request
@@ -103,9 +107,17 @@ class LifecycleReleaseTests(unittest.TestCase):
         self.assertEqual(verify_archive.verify_experiment(experiment), [])
         self.assertEqual((experiment / REQUEST).read_bytes(), request.read_bytes())
         self.assertEqual(load_json(experiment / VERIFICATION)["scientificReproduction"], "not-run")
-        self.assertEqual(self.query(PLAN)["matches"][0]["matchedRoles"], ["plan"])
+        declaration = self.query(PACKAGE)["matches"][0]["dataUse"]
+        self.assertEqual(declaration, {
+            "scope": "released-package", "packageSha256": PACKAGE, "status": "source-declared",
+            "evidenceSha256": sha256(experiment / DATA_USE_FILE), **synthetic_decisions(),
+        })
+        for digest, role in ((PLAN, "plan"), (ATTEMPT, "selected-attempt")):
+            match = self.query(digest)["matches"][0]
+            self.assertIn(role, match["matchedRoles"])
+            self.assertEqual(match["dataUse"], {"status": "unassessed", "packageSha256": digest})
         self.assertEqual(self.query("f" * 64)["status"], "missing")
-        for name in (*METADATA, RECIPE, REQUEST, VERIFICATION, LINKAGE, REPLAY, REBUILD_FILE, REQUIREMENTS):
+        for name in (*METADATA, RECIPE, REQUEST, VERIFICATION, LINKAGE, REPLAY, REBUILD_FILE, DATA_USE_FILE, REQUIREMENTS):
             with self.subTest(sidecar=name):
                 path = experiment / name
                 raw = path.read_bytes()
@@ -113,6 +125,22 @@ class LifecycleReleaseTests(unittest.TestCase):
                 self.assertTrue(verify_archive.verify_experiment(experiment))
                 path.write_bytes(raw)
         self.assertEqual(verify_archive.verify_experiment(experiment), [])
+
+    def test_retained_v3_keeps_its_rebuild_checks_without_inferred_data_use(self):
+        experiment, request = self.stage_muon()
+        self.materialize(experiment, request)
+        historical = load_json(request)
+        historical["schemaVersion"] = 3
+        del historical["dataUse"]
+        (experiment / DATA_USE_FILE).unlink()
+        request.write_bytes(json.dumps(historical).encode())
+        (experiment / REQUEST).write_bytes(request.read_bytes())
+        linkage = experiment / LINKAGE
+        linkage.write_bytes(json.dumps({**load_json(linkage), "releaseRequestSha256": sha256(request)}).encode())
+        self.assertEqual(self.query(PACKAGE)["matches"][0]["dataUse"],
+                         {"status": "unassessed", "packageSha256": PACKAGE})
+        (experiment / REBUILD_FILE).write_bytes(b"{}")
+        self.assertTrue(verify_archive.verify_experiment(experiment))
 
     def test_wrong_replay_target_parent_plan_or_output_is_rejected_even_when_reviewed(self):
         experiment, request_path = self.stage_muon()
@@ -129,8 +157,11 @@ class LifecycleReleaseTests(unittest.TestCase):
         ):
             with self.subTest(change=change, receipt_change=receipt_change):
                 (experiment / REPLAY).write_bytes(json.dumps({**original, **receipt_change}).encode())
+                # Keep the declaration consistent so the independent Compiler still tests the study.
+                stage_synthetic_data_use(experiment, change.get("studyId", STUDY), experiment / "artifacts/package.zip")
                 request_path.write_bytes(json.dumps({
                     **request, **change, "offlineReplayReceiptSha256": sha256(experiment / REPLAY),
+                    "dataUse": {**request["dataUse"], "evidenceSha256": sha256(experiment / DATA_USE_FILE)},
                 }).encode())
                 with self.assertRaisesRegex(ValueError, reason):
                     self.materialize(experiment, request_path)

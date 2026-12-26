@@ -22,6 +22,7 @@ CHECKSUM = "artifacts/SHA256SUMS"
 VERIFICATION = "receipts/experiment-compiler-verify-receipt.json"
 REPLAY = "receipts/offline-replay-receipt.json"
 REBUILD = "receipts/clean-rebuild.json"
+DATA_USE = "source/data-use.json"
 RECIPE = "source/experiment.json"
 REQUIREMENTS = "source/requirements.txt"
 REQUEST = "receipts/reviewed-release-request.json"
@@ -127,17 +128,62 @@ def _check_rebuild(request: dict, root: Path, package: Path) -> None:
         raise ValueError("Clean rebuild needs consistent source and environment evidence")
 
 
-def check_request(request: dict, root: Path, package: Path) -> None:
-    if (not _schema(request, 3) or request.get("experimentId") != root.name
+def _check_data_use(request: dict, root: Path) -> None:
+    """Compare a reviewed declaration with the source bytes. This cannot authenticate their author."""
+    review = request.get("dataUse")
+    fields = {"sourceAuthority", "actions", "privacy", "retention", "decontamination"}
+    if not isinstance(review, dict) or set(review) != fields | {"evidenceSha256"}:
+        raise ValueError("Expected a complete reviewed data-use summary")
+    authority = review["sourceAuthority"]
+    if (not isinstance(authority, dict) or set(authority) != {"repository", "commit", "path"}
+            or not _text(authority["repository"])
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}",
+                                authority["repository"])
+            or not _text(authority["commit"]) or not re.fullmatch("[0-9a-f]{40}", authority["commit"])
+            or authority["commit"] == "0" * 40
+            or not _text(authority["path"]) or not re.fullmatch(r"[A-Za-z0-9._/-]{1,256}", authority["path"])
+            or any(part in ("", ".", "..") for part in authority["path"].split("/"))):
+        raise ValueError("Invalid data-use source authority")
+    actions = review["actions"]
+    required = {"distribute", "publish", "retain"}
+    if (not isinstance(actions, dict)
+            or set(actions) != required | {"evaluate", "ai-augment", "ai-training", "generative-ai-training", "derive"}
+            or any(value not in ("allow", "review", "deny") for value in actions.values())
+            or any(actions[key] != "allow" for key in required)
+            or review["retention"] != "immutable-public-archive"
+            or review["privacy"] not in ("public-no-personal-data", "public-redacted")
+            or review["decontamination"] not in ("not-assessed", "not-applicable", "checked-no-overlap-detected",
+                                                 "overlap-reported")):
+        raise ValueError("Incomplete data-use decisions or incompatible public archive terms")
+    limit = 16 * 1024
+    with local_file(root, DATA_USE).open("rb") as handle:
+        raw = handle.read(limit + 1)
+    if len(raw) > limit or hashlib.sha256(raw).hexdigest() != review["evidenceSha256"]:
+        raise ValueError("Expected compact data-use evidence with the reviewed digest")
+    declaration = json_object(raw)
+    expected = {
+        "schemaVersion": 1, "scope": "released-package", "experimentId": request["experimentId"],
+        "studyId": request["studyId"], "packageSha256": request["canonicalPackageSha256"],
+        "recipeSha256": request["sourceRecipeSha256"], **{key: review[key] for key in fields},
+    }
+    if not _schema(declaration, 1) or declaration != expected:
+        raise ValueError("Source data-use declaration differs from the reviewed release or decisions")
+
+
+def check_request(request: dict, root: Path, package: Path, *, allow_v3_readback: bool = False) -> None:
+    legacy = allow_v3_readback and _schema(request, 3) and "dataUse" not in request
+    if (not (legacy or _schema(request, 4)) or request.get("experimentId") != root.name
             or not _text(request.get("studyId")) or "lineage" not in request
             or request.get("requestedAction") != "publish-reviewed-compiled-experiment-release"):
-        raise ValueError("Expected a v3 release request for this exact experiment and study")
+        raise ValueError("Expected a v4 release request for this exact experiment and study")
     pins = {"canonicalPackageSha256": package, "offlineReplayReceiptSha256": local_file(root, REPLAY),
             "sourceRecipeSha256": local_file(root, RECIPE)}
     for key, path in pins.items():
         if not _digest(request.get(key)) or request[key] != sha256(path):
             raise ValueError(f"Staged file differs from the reviewed release request: {key}")
     _check_rebuild(request, root, package)
+    if not legacy:
+        _check_data_use(request, root)
 
 
 def inspect_package(root: Path, package: Path, digest: str) -> dict:
@@ -257,7 +303,7 @@ def check_linkage(root: Path, package: Path, manifest: dict, verification: dict)
     """Recheck all relationships from local bytes. No scientific code runs."""
     request_path = local_file(root, REQUEST)
     request = load_json(request_path)
-    check_request(request, root, package)
+    check_request(request, root, package, allow_v3_readback=True)
     linkage = load_json(local_file(root, LINKAGE))
     filename = linkage.get("releaseRequest")
     if (not _schema(linkage, 1) or linkage.get("requiredCompilerCommit") != COMPILER

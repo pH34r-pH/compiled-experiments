@@ -14,7 +14,7 @@ import zlib
 from zipfile import BadZipFile, ZipFile
 
 from archive_linkage import (
-    CHECKSUM, COMPILER, GENERATED, LINKAGE, METADATA, NAME, REBUILD, RECIPE, REPLAY, REQUEST,
+    CHECKSUM, COMPILER, DATA_USE, GENERATED, LINKAGE, METADATA, NAME, REBUILD, RECIPE, REPLAY, REQUEST,
     REQUIREMENTS, VERIFICATION, check_request, compiler_environment, load_json, local_file, sha256,
 )
 from verify_archive import ROOT, verify_experiment
@@ -43,7 +43,7 @@ def reviewed_inputs(root: Path, experiment_id: str, request_name: str) -> tuple[
 
 def prepare_preview(experiment: Path, package: Path, request: Path, request_digest: str, preview: Path) -> None:
     package_member = f"artifacts/{package.name}"
-    for member in ("README.md", REQUIREMENTS, RECIPE, REPLAY, REBUILD, package_member):
+    for member in ("README.md", REQUIREMENTS, RECIPE, REPLAY, REBUILD, DATA_USE, package_member):
         target = preview / member
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(local_file(experiment, member), target)
