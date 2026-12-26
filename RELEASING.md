@@ -67,10 +67,20 @@ provenance is unavailable, keep the candidate staged.
 After reviewing the disclosure and the preflight result, the repository owner
 runs **publish release** on `main` with the tag, experiment ID, ZIP digest,
 archive commit, builder workflow, and builder commit. The workflow checks the
-dispatched commit and signature again before obtaining write access. It pushes the tag without
-force and creates a release only for an existing tag. A retry may reuse a tag
-at the same commit if publication failed after tagging. If `main` moved, review
-the new revision before dispatching again.
+dispatched commit, [release status](docs/archive-linkage.md#retraction-and-supersession)
+and signature before obtaining write access. It compares the remote `main`
+with the reviewed commit before tagging, then checks both the remote tag
+and `main` again immediately before creating the release. Keep the archive
+stable throughout this interval. Git and GitHub release writes are separate
+operations. A stop after tagging leaves the tag for owner inspection.
+Never move or force an existing tag. If `main` moved, review the new revision
+before dispatching again. Reuse a tag only at the same reviewed commit.
+
+To retract or supersede a release, append its dated status receipt through
+review. Confirm digest lookup still identifies the original package and
+reports the terminal state. Stop pending publication runs, inspect any
+already-created tag or release and handle hosted notices and Zenodo
+corrections under the owner's publication process.
 
 The existing #152 releases and any retained version 3 archives remain
 readable. Their unassessed data use blocks a new publication through this

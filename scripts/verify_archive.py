@@ -12,7 +12,7 @@ from zipfile import BadZipFile
 
 from archive_linkage import (
     CHECKSUM, DIGEST, LINKAGE, METADATA, RADIX, RECIPE, REPLAY, REQUEST,
-    REQUIREMENTS, VERIFICATION, check_linkage,
+    REQUIREMENTS, VERIFICATION, check_linkage, release_lifecycle,
     compare_metadata, load_json, local_file, sha256,
 )
 from verify_radix_scope import CLEAN_REPLAY_RECORD, RECORD, RELEASED_PACKAGE_SHA256, verify_scope
@@ -126,7 +126,8 @@ def _relationships(root: Path, package: str, request: dict | None = None, record
             roles.update({"selected-attempt": request["lineage"]["attemptPackageSha256"],
                           "plan": request["lineage"]["planPackageSha256"]})
     return {"experimentId": root.name, "studyId": study, "packageSha256": package,
-            "roles": roles, "replay": replay, "dataUse": data_use}
+            "roles": roles, "replay": replay, "dataUse": data_use,
+            "releaseLifecycle": release_lifecycle(root, package)}
 
 
 def main(*, inspect_sha256: str | None = None) -> int:

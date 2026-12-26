@@ -104,6 +104,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$ARCHIVE_COMMIT"
+          require_reviewed_ref() {
+            local ref="$1" observed
+            observed="$(git ls-remote --exit-code --refs origin "$ref")"
+            if [[ "$observed" != "$ARCHIVE_COMMIT"$'\t'"$ref" ]]; then
+              echo "::error::Reviewed archive ref changed. Stop and review current main and tag."
+              exit 1
+            fi
+          }
+          require_reviewed_ref refs/heads/main
           git push origin "$ARCHIVE_COMMIT:refs/tags/$TAG"
           {
             printf 'Public reproducibility artifact for `%s`.\n\n' "$EXPERIMENT_ID"
@@ -113,5 +122,7 @@ jobs:
               "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
             printf 'See the experiment README for its scientific result and reproducibility scope.\n'
           } > "$RUNNER_TEMP/release-notes.md"
+          require_reviewed_ref "refs/tags/$TAG"
+          require_reviewed_ref refs/heads/main
           gh release create --verify-tag --title "$TAG" \
             --notes-file "$RUNNER_TEMP/release-notes.md" -- "$TAG"
