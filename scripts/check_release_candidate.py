@@ -7,11 +7,12 @@ import subprocess
 
 import verify_archive
 from archive_linkage import BUILDER_WORKFLOW, RADIX, REQUEST, check_request, load_json, local_file, require_active_release
+from reviewed_candidate import check_reviewed_files
 
 
-def check_candidate(
+def _validate_selection(
     experiment_id: str, sha256: str, archive_commit: str, builder_workflow: str, builder_commit: str
-) -> None:
+) -> str:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", experiment_id):
         raise ValueError("Expected one archive experiment directory name")
     if not re.fullmatch(r"[0-9a-f]{64}", sha256):
@@ -21,7 +22,13 @@ def check_candidate(
     builder = BUILDER_WORKFLOW.fullmatch(builder_workflow)
     if builder is None:
         raise ValueError("Expected a reviewed builder workflow in a pH34r-pH repository")
+    return builder.group(1)
 
+
+def check_candidate(
+    experiment_id: str, sha256: str, archive_commit: str, builder_workflow: str, builder_commit: str
+) -> None:
+    repository = _validate_selection(experiment_id, sha256, archive_commit, builder_workflow, builder_commit)
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=verify_archive.ROOT, text=True).strip()
     if head != archive_commit:
         raise ValueError("Archive checkout differs from the reviewed commit")
@@ -46,10 +53,11 @@ def check_candidate(
     reviewed = request["cleanRebuild"]
     if (reviewed["builderWorkflow"], reviewed["builderSourceCommit"]) != (builder_workflow, builder_commit):
         raise ValueError("Selected builder differs from the reviewed clean rebuild")
+    check_reviewed_files(directory, archive_commit)
     subprocess.run(
         [
             "gh", "attestation", "verify", str(package),
-            "--repo", builder.group(1),
+            "--repo", repository,
             "--signer-workflow", builder_workflow,
             "--source-ref", "refs/heads/main",
             "--source-digest", builder_commit,
@@ -64,6 +72,7 @@ def check_candidate(
     if verify_archive.sha256(package) != sha256:
         raise ValueError("Canonical package changed during provenance verification")
     require_active_release(directory, sha256)
+    check_reviewed_files(directory, archive_commit)
 
 
 def main() -> int:

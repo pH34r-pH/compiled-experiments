@@ -4,10 +4,11 @@ from contextlib import redirect_stdout
 import io
 import json
 import subprocess
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import check_release_candidate as release
-from archive_linkage import RADIX, REQUEST, load_json, sha256
+from archive_linkage import LINKAGE, RADIX, REQUEST, load_json, sha256
 from test_materialize_archive import BUILD_COMMIT, BUILDER, DATA_USE_FILE, StagedExperiment
 from verify_radix_scope import RELEASED_PACKAGE_SHA256
 
@@ -19,6 +20,7 @@ class ReleaseCandidateTest(StagedExperiment):
 
     def setUp(self):
         super().setUp()
+        self.enterContext(patch.object(release, "check_reviewed_files"))
         native = self.enterContext(patch.object(release, "subprocess"))
         native.check_output.return_value = self.archive_commit + "\n"
         self.attestation = native.run
@@ -162,4 +164,92 @@ class ReleaseCandidateTest(StagedExperiment):
     def test_builder_outside_archive_owner_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "reviewed builder workflow"):
             self.check(builder_workflow="other/experiment-compiler/.github/workflows/lifecycle.yml")
+        self.attestation.assert_not_called()
+
+
+class ReviewedGitTreeTest(StagedExperiment):
+    def setUp(self):
+        super().setUp()
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
+            self.stage()
+        (self.root / ".zenodo.json").write_text("{}")
+        hooks = self.root / "empty-hooks"
+        hooks.mkdir()
+        self.git = ["git", "-c", "core.autocrlf=false", "-c", f"core.hooksPath={hooks}", "-c", "commit.gpgsign=false",
+                    "-c", "core.fsmonitor=false", "-c", "user.name=Fixture",
+                    "-c", "user.email=fixture@example.invalid"]
+        for args in (("init", "-q"), ("add", "-f", "--all"), ("commit", "-qm", "synthetic reviewed archive")):
+            subprocess.run([*self.git, *args], cwd=self.root, check=True, capture_output=True)
+        self.commit = subprocess.check_output([*self.git, "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        self.attestation = Mock()
+        self.enterContext(patch.object(release, "subprocess", SimpleNamespace(
+            check_output=subprocess.check_output, run=self.attestation)))
+        self.enterContext(patch.object(release.verify_archive, "ROOT", self.root))
+        self.enterContext(patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent))
+        def inspect(root, package, digest):
+            result = self.compile_receipt(
+                ["python", "-P", "-m", "experiment_compiler", "inspect-lineage", str(package),
+                 "--expected-sha256", digest, "--recipe", str(root / "source/experiment.json")],
+                env={"PYTHONNOUSERSITE": "1"})
+            return json.loads(result.stdout)
+        self.enterContext(patch("archive_linkage.inspect_package", side_effect=inspect))
+
+    def check(self):
+        release.check_candidate(self.experiment.name, sha256(self.package), self.commit, BUILDER, BUILD_COMMIT)
+
+    def change_policy_and_repin(self):
+        declaration_path = self.experiment / DATA_USE_FILE
+        declaration = load_json(declaration_path)
+        declaration["actions"]["ai-training"] = "allow"
+        declaration_path.write_text(json.dumps(declaration))
+        request = load_json(self.request)
+        request["dataUse"]["actions"] = declaration["actions"]
+        request["dataUse"]["evidenceSha256"] = sha256(declaration_path)
+        raw = json.dumps(request).encode()
+        self.request.write_bytes(raw)
+        (self.experiment / REQUEST).write_bytes(raw)
+        linkage = self.experiment / LINKAGE
+        record = load_json(linkage)
+        record["releaseRequestSha256"] = sha256(self.request)
+        linkage.write_text(json.dumps(record))
+
+    def test_clean_reviewed_tree_passes(self):
+        self.check()
+        self.attestation.assert_called_once()
+
+    def test_coordinated_policy_and_request_changes_cannot_replace_reviewed_tree(self):
+        self.change_policy_and_repin()
+        with self.assertRaisesRegex(ValueError, "reviewed archive"):
+            self.check()
+        self.attestation.assert_not_called()
+
+    def test_reviewed_file_change_during_attestation_is_rejected(self):
+        self.attestation.side_effect = lambda *args, **kwargs: self.change_policy_and_repin()
+        with self.assertRaisesRegex(ValueError, "reviewed archive"):
+            self.check()
+        self.attestation.assert_called_once()
+
+    def test_unrelated_local_files_are_outside_the_selected_release(self):
+        (self.root / "scratch.txt").write_bytes(b"local notes")
+        self.check()
+        self.attestation.assert_called_once()
+
+    def test_deleted_reviewed_retraction_cannot_restore_release_eligibility(self):
+        path = self.experiment / "receipts/2026-12-01-release-status.json"
+        path.write_text(json.dumps({
+            "schemaVersion": 1, "experimentId": self.experiment.name, "packageSha256": sha256(self.package),
+            "date": "2026-12-01", "state": "retracted", "decisionSha256": "d" * 64,
+        }))
+        subprocess.run([*self.git, "add", "-f", "--", str(path)], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([*self.git, "commit", "-qm", "reviewed retraction"], cwd=self.root, check=True, capture_output=True)
+        self.commit = subprocess.check_output([*self.git, "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "reviewed archive"):
+            self.check()
+        self.attestation.assert_not_called()
+
+    def test_extra_experiment_files_are_not_reviewed(self):
+        (self.experiment / "receipts/extra.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "reviewed archive"):
+            self.check()
         self.attestation.assert_not_called()

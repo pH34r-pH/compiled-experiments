@@ -38,6 +38,15 @@ the same study and closure identities as their finalization.
 | `receipts/offline-replay-receipt.json` | A reviewed replay record in the shape below. |
 
 All file digests use lowercase SHA-256 of exact bytes. Preserve line endings.
+
+Before and after checking the build attestation, the release preflight
+compares the selected experiment directory and its named request under
+`release-requests/` with the reviewed Git commit. Use a clean checkout
+of those inputs. A changed receipt, missing retraction, extra file in the
+experiment, or coordinated edit to the request copies stops the check.
+Unrelated working files are outside this comparison. A successful check
+leaves publication and release metadata review with the owner.
+
 The reviewed JSON file under `release-requests/` must supply these fields.
 
 | Field | Meaning |
