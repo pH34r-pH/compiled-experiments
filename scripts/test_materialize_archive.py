@@ -313,14 +313,18 @@ class MaterializationTests(StagedExperiment):
         args = self.experiment.name, sha256(self.package), commit
         with patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent), \
                 patch.object(release.verify_archive, "main", return_value=0), \
+                patch.object(release, "check_reviewed_files") as reviewed_files, \
                 patch.object(release.subprocess, "check_output", return_value=commit), \
                 patch.object(release.subprocess, "run") as native:
             for workflow, builder in ((BUILDER, "a" * 40), (BUILDER.replace("lifecycle", "other"), BUILD_COMMIT)):
                 with self.subTest(workflow=workflow, builder=builder), self.assertRaisesRegex(ValueError, "builder"):
                     release.check_candidate(*args, workflow, builder)
             native.assert_not_called()
+            reviewed_files.assert_not_called()
             release.check_candidate(*args, BUILDER, BUILD_COMMIT)
             native.assert_called_once()
+            self.assertEqual(reviewed_files.call_count, 2)
+            reviewed_files.assert_called_with(self.experiment, commit)
 
     def test_compiler_failure_or_nonmatching_replay_yields_no_outputs(self):
         with patch("materialize_archive.subprocess.run", side_effect=subprocess.CalledProcessError(1, "verify")):
