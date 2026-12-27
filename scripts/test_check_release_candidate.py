@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -173,6 +174,8 @@ class ReviewedGitTreeTest(StagedExperiment):
         with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
             self.stage()
         (self.root / ".zenodo.json").write_text("{}")
+        attributes = Path(__file__).resolve().parents[1] / ".gitattributes"
+        (self.root / ".gitattributes").write_bytes(attributes.read_bytes())
         hooks = self.root / "empty-hooks"
         hooks.mkdir()
         self.git = ["git", "-c", "core.autocrlf=false", "-c", f"core.hooksPath={hooks}", "-c", "commit.gpgsign=false",
@@ -186,12 +189,14 @@ class ReviewedGitTreeTest(StagedExperiment):
             check_output=subprocess.check_output, run=self.attestation)))
         self.enterContext(patch.object(release.verify_archive, "ROOT", self.root))
         self.enterContext(patch.object(release.verify_archive, "EXPERIMENTS", self.experiment.parent))
+
         def inspect(root, package, digest):
             result = self.compile_receipt(
                 ["python", "-P", "-m", "experiment_compiler", "inspect-lineage", str(package),
                  "--expected-sha256", digest, "--recipe", str(root / "source/experiment.json")],
                 env={"PYTHONNOUSERSITE": "1"})
             return json.loads(result.stdout)
+
         self.enterContext(patch("archive_linkage.inspect_package", side_effect=inspect))
 
     def check(self):
@@ -216,6 +221,14 @@ class ReviewedGitTreeTest(StagedExperiment):
     def test_clean_reviewed_tree_passes(self):
         self.check()
         self.attestation.assert_called_once()
+
+    def test_clean_checkout_preserves_reviewed_bytes_with_autocrlf(self):
+        checkout = self.root / "fresh-checkout"
+        subprocess.run([*self.git, "-c", "core.autocrlf=true", "clone", "--local", "--no-hardlinks",
+                        "-q", str(self.root), str(checkout)], cwd=self.root, check=True, capture_output=True)
+        directory = checkout / self.experiment.relative_to(self.root)
+        self.assertEqual((directory / REQUEST).read_bytes(), self.request.read_bytes())
+        release.check_reviewed_files(directory, self.commit)
 
     def test_coordinated_policy_and_request_changes_cannot_replace_reviewed_tree(self):
         self.change_policy_and_repin()
