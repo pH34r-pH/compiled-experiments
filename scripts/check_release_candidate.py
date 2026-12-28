@@ -2,11 +2,20 @@
 """Verify a reviewed archive checkout and upstream signed build provenance."""
 
 import argparse
+import json
 import re
 import subprocess
 
 import verify_archive
-from archive_linkage import BUILDER_WORKFLOW, RADIX, REQUEST, check_request, load_json, local_file, require_active_release
+from archive_linkage import (
+    BUILDER_WORKFLOW,
+    RADIX,
+    REQUEST,
+    check_request,
+    load_json,
+    local_file,
+    require_active_release,
+)
 from reviewed_candidate import check_reviewed_files
 
 
@@ -23,6 +32,46 @@ def _validate_selection(
     if builder is None:
         raise ValueError("Expected a reviewed builder workflow in a pH34r-pH repository")
     return builder.group(1)
+
+
+def _validate_provenance(output: str, package_sha256: str, builder_workflow: str, builder_commit: str) -> None:
+    """Bind GitHub's cryptographically verified statement to the reviewed artifact and builder."""
+    try:
+        attestations = json.loads(output)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("GitHub returned invalid verified provenance JSON") from exc
+    if not isinstance(attestations, list):
+        raise TypeError("GitHub returned no verified provenance statements")
+    builder_repo, workflow_path = builder_workflow.split("/", 1)[0], builder_workflow.split("/", 1)[1]
+    for entry in attestations:
+        statement = entry.get("verificationResult", {}).get("statement") if isinstance(entry, dict) else None
+        if not isinstance(statement, dict) or statement.get("predicateType") != "https://slsa.dev/provenance/v1":
+            continue
+        subjects = statement.get("subject")
+        if not isinstance(subjects, list) or not any(
+            isinstance(subject, dict) and isinstance(subject.get("digest"), dict)
+            and subject["digest"].get("sha256") == package_sha256 for subject in subjects
+        ):
+            continue
+        predicate = statement.get("predicate")
+        build = predicate.get("buildDefinition") if isinstance(predicate, dict) else None
+        external = build.get("externalParameters") if isinstance(build, dict) else None
+        workflow = external.get("workflow") if isinstance(external, dict) else None
+        if not isinstance(workflow, dict):
+            continue
+        if (workflow.get("repository") != f"https://github.com/{builder_repo}"
+                or workflow.get("path", "").lstrip("/") != workflow_path
+                or workflow.get("ref") != "refs/heads/main"):
+            continue
+        dependencies = build.get("resolvedDependencies")
+        expected_uri = f"git+https://github.com/{builder_repo}@refs/heads/main"
+        if isinstance(dependencies, list) and any(
+            isinstance(item, dict) and item.get("uri") == expected_uri
+            and isinstance(item.get("digest"), dict)
+            and item["digest"].get("gitCommit") == builder_commit for item in dependencies
+        ):
+            return
+    raise ValueError("Verified provenance does not bind the reviewed package, workflow, and builder commit")
 
 
 def check_candidate(
@@ -54,7 +103,7 @@ def check_candidate(
     if (reviewed["builderWorkflow"], reviewed["builderSourceCommit"]) != (builder_workflow, builder_commit):
         raise ValueError("Selected builder differs from the reviewed clean rebuild")
     check_reviewed_files(directory, archive_commit)
-    subprocess.run(
+    verified = subprocess.run(
         [
             "gh", "attestation", "verify", str(package),
             "--repo", repository,
@@ -65,10 +114,14 @@ def check_candidate(
             "--deny-self-hosted-runners",
             "--hostname", "github.com",
             "--predicate-type", "https://slsa.dev/provenance/v1",
+            "--format", "json",
         ],
         check=True,
+        capture_output=True,
+        text=True,
         timeout=120,
     )
+    _validate_provenance(verified.stdout, sha256, builder_workflow, builder_commit)
     if verify_archive.sha256(package) != sha256:
         raise ValueError("Canonical package changed during provenance verification")
     require_active_release(directory, sha256)

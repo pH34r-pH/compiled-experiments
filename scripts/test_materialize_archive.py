@@ -1,16 +1,23 @@
 """Validate materialization without a hosted push or scientific execution."""
-import json
 import hashlib
+import json
 import os
-from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from materialize_archive import CHECKSUM, GENERATED, METADATA, REPLAY, VERIFICATION, materialize
 from archive_linkage import COMPILER, RECIPE, REQUEST, REQUIREMENTS
+from materialize_archive import (
+    CHECKSUM,
+    GENERATED,
+    METADATA,
+    REPLAY,
+    VERIFICATION,
+    materialize,
+)
 from verify_archive import sha256, verify_experiment
 
 REBUILD_FILE = "receipts/clean-rebuild.json"
@@ -321,20 +328,29 @@ class MaterializationTests(StagedExperiment):
                     release.check_candidate(*args, workflow, builder)
             native.assert_not_called()
             reviewed_files.assert_not_called()
+            signer_repo, signer_path = BUILDER.split("/", 1)
+            native.return_value.stdout = json.dumps([{"verificationResult": {"statement": {
+                "predicateType": "https://slsa.dev/provenance/v1",
+                "subject": [{"digest": {"sha256": sha256(self.package)}}],
+                "predicate": {"buildDefinition": {
+                    "externalParameters": {"workflow": {"repository": f"https://github.com/{signer_repo}",
+                                                          "path": signer_path, "ref": "refs/heads/main"}},
+                    "resolvedDependencies": [{"uri": f"git+https://github.com/{signer_repo}@refs/heads/main",
+                                               "digest": {"gitCommit": BUILD_COMMIT}}]}}}}}])
             release.check_candidate(*args, BUILDER, BUILD_COMMIT)
             native.assert_called_once()
             self.assertEqual(reviewed_files.call_count, 2)
             reviewed_files.assert_called_with(self.experiment, commit)
 
     def test_compiler_failure_or_nonmatching_replay_yields_no_outputs(self):
-        with patch("materialize_archive.subprocess.run", side_effect=subprocess.CalledProcessError(1, "verify")):
-            with self.assertRaises(subprocess.CalledProcessError):
-                self.stage()
+        with patch("materialize_archive.subprocess.run", side_effect=subprocess.CalledProcessError(1, "verify")), \
+                self.assertRaises(subprocess.CalledProcessError):
+            self.stage()
         self.replay.write_text('{"status":"failed"}\n')
         self.write_request()
-        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt):
-            with self.assertRaisesRegex(ValueError, "offline replay receipt is not matched"):
-                self.stage()
+        with patch("materialize_archive.subprocess.run", side_effect=self.compile_receipt), \
+                self.assertRaisesRegex(ValueError, "offline replay receipt is not matched"):
+            self.stage()
         self.assertFalse(any((self.experiment / path).exists() for path in GENERATED))
 
     def test_pinning_an_inconsistent_replay_does_not_authorize_it(self):
