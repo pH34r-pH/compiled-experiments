@@ -379,8 +379,15 @@ class MaterializationTests(StagedExperiment):
         for name in ("verify.yml", "materialize-archive.yml", "publish-release.yml"):
             text = (workflows / name).read_text(encoding="utf-8")
             with self.subTest(name=name):
-                self.assertIn("ref: " + COMPILER, text)
-                self.assertIn('test "$(git -C .compiler rev-parse HEAD)" = ' + repr(COMPILER), text)
+                if name == "materialize-archive.yml":
+                    self.assertIn("ref: ${{ env.COMPILER_REVISION }}", text)
+                    pin = json.loads((workflows.parent.parent / "compiler-pin.json").read_text())
+                    self.assertEqual(pin["revision"], COMPILER)
+                    self.assertEqual(pin["producer_revision"], "f47ac10a8f9b954911518e823bc6a35df06041e7")
+                    self.assertIn("$COMPILER_REVISION", text)
+                else:
+                    self.assertIn("ref: " + COMPILER, text)
+                    self.assertIn('test "$(git -C .compiler rev-parse HEAD)" = ' + repr(COMPILER), text)
                 self.assertIn("PYTHONPATH: ${{ github.workspace }}/.compiler", text)
 
     def test_publish_collision_preserves_concurrent_file_and_rolls_back_own_outputs(self):
