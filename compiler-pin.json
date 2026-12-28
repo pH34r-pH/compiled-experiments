@@ -1,0 +1,6 @@
+{
+  "repository": "pH34r-pH/experiment-compiler",
+  "revision": "e624b57865e21c524bc1ac2d515d5d539a625041",
+  "producer_revision": "f47ac10a8f9b954911518e823bc6a35df06041e7",
+  "contract": "The archive reader stays at e624 because archive-linkage and existing released artifacts are verified against it. Revision 499dd479 is retained only as the historical v1 integrity reader; the producer freezes f47ac10."
+}
